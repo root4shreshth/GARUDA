@@ -222,7 +222,7 @@ class Stage2Test(Node):
                  f'final error {self.results["final_pos_err"]:.2f} m')
 
     def test_thrust(self):
-        self.log('[thrust] climbing to 20 m, then 1.0 s at full collective thrust')
+        self.log('[thrust] climbing to 20 m, then 1.5 s at full collective thrust')
         self.sp = [self.lpos.x, self.lpos.y, -20.0]
         self.wait_until(lambda: self.pos_err() < 0.5, 60, 'reach 20 m')
         self.spin_for(4)
