@@ -45,8 +45,12 @@ Rotor link (thin rod, 0.381 m, 0.025 kg): Izz ≈ Iyy ≈ m L² / 12 = **3.0e-4 
 In Gazebo's MulticopterMotorModel `thrust = motorConstant × ω²` with ω in real rad/s;
 `rotorVelocitySlowdownSim` only slows the visual spin, so the numbers above are used directly.
 
-PX4 side: `SIM_GZ_EC_MAX = 700` (rad/s at full command), `SIM_GZ_EC_MIN = 100` (idle),
-`THR_MDL_FAC = 1` (thrust is quadratic in commanded speed).
+PX4 side: `SIM_GZ_EC_MAX = 700` (rad/s at full command), `SIM_GZ_EC_MIN = 100` (idle), so the
+motor speed is ω = 100 + 600·u and the true thrust fraction is ((100 + 600u)/700)².
+PX4 models thrust as `fac·u² + (1−fac)·u`; the best fit is **`THR_MDL_FAC = 0.69`**
+(error < 1 % at 25 % and 43 % thrust). With `THR_MDL_FAC = 1` the first test run reported a
+hover thrust of 36 % although the motors spun at the predicted 458 rad/s, because the idle
+offset was ignored.
 
 ## What this predicts
 
