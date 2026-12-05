@@ -23,6 +23,7 @@ fi
 # with the Ogre1 renderer, still on the GPU. Override with GZ_GUI_ENGINE=ogre2.
 GZ_GUI_ENGINE=${GZ_GUI_ENGINE:-ogre}
 (
+  set +u   # gz_env.sh appends to possibly-unset variables
   export GZ_IP=127.0.0.1
   . "$PX4_DIR/build/px4_sitl_default/rootfs/gz_env.sh"
   for i in $(seq 1 120); do
