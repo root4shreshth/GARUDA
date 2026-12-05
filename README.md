@@ -93,14 +93,46 @@ and `ros2 topic list | grep fmu` shows `/fmu/out/vehicle_odometry`.
 Tested versions: PX4 v1.18.0 (`px4_msgs` branch `release/1.18`), Gazebo Harmonic 8.x,
 ROS 2 Jazzy, Micro XRCE-DDS Agent v2.4.3.
 
+## Stage 2: the GARUDA model
+
+The drone lives in this repo, not inside PX4:
+
+| File | What |
+|---|---|
+| `src/garuda_description/models/garuda_base/` | 4.4 kg frame + 4 × 0.025 kg rotors, box inertia, 650 mm motor layout, flight-controller sensors (reuses x500 meshes) |
+| `src/garuda_description/models/garuda/` | MN4014 KV400 + 15×5 motor models: k = 5.25e-5, 700 rad/s max |
+| `src/garuda_description/px4/airframes/4050_gz_garuda` | PX4 airframe: geometry, motor range, thrust curve, 6S battery, failsafes |
+| `docs/stage2_physics.md` | where every number comes from |
+
+Register them with PX4 once (and after adding new models or airframes):
+```bash
+bash ~/garuda_ws/scripts/link_px4.sh       # symlinks into ~/PX4-Autopilot and rebuilds
+cd ~/PX4-Autopilot && make px4_sitl gz_garuda
+```
+
+**Stage 2 check** (`scripts/check_stage2.sh`, flown automatically in Offboard mode):
+
+| Test | Result | Target |
+|---|---|---|
+| Hover throttle | 43 % | 40–60 % ✔ |
+| Stability (20 m step + 90° yaw step) | 44° peak tilt, settled in 2.9 s, body-rate RMS 0.009 rad/s | no oscillation ✔ |
+| Thrust-to-weight | 2.33 : 1 | ≈ 2.9 : 1 ✘ (bench data limit, see `docs/stage2_physics.md`) |
+| Flight time | see `docs/stage2_physics.md` | 15–18 min |
+
 ## Scripts
 
 | Script | What it does |
 |---|---|
-| `scripts/sim_x500.sh` | Starts the XRCE agent, QGroundControl and PX4 + Gazebo (GUI) with the stock x500. Type `commander takeoff` at `pxh>`. Add `--no-qgc` to skip QGC. |
-| `scripts/check_stage1.sh` | Headless automatic Stage 1 test: counts `/fmu` topics in ROS 2, takes off to 2.5 m, lands, prints PASS/FAIL. |
+| `scripts/sim.sh [garuda\|x500]` | Starts the XRCE agent, QGroundControl and PX4 + Gazebo (GUI). Default model: GARUDA. Type `commander takeoff` at `pxh>`. Add `--no-qgc` to skip QGC. |
+| `scripts/link_px4.sh` | Symlinks GARUDA models + airframes into PX4 and rebuilds SITL. |
+| `scripts/check_stage1.sh` | Headless Stage 1 test: `/fmu` topics in ROS 2, takeoff to 2.5 m, PASS/FAIL. |
+| `scripts/check_stage2.sh` | Headless Stage 2 physics test (≈ 4 min). `--flight-time` hovers until the battery failsafe (≈ 20 min). |
 
 From Windows PowerShell:
 ```powershell
-wsl -d Ubuntu-24.04 -- bash -l /home/garuda/garuda_ws/scripts/sim_x500.sh
+wsl -d Ubuntu-24.04 -- bash -l /home/garuda/garuda_ws/scripts/sim.sh
 ```
+
+**Note for Offboard nodes (Step 18):** stop publishing `trajectory_setpoint` as soon as PX4 leaves
+Offboard mode. The setpoints share PX4's internal topic, and stale ones hide the descent from the
+land detector, so the drone never disarms after landing.
