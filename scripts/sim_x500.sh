@@ -18,5 +18,20 @@ if [ "${1:-}" != "--no-qgc" ] && [ -x "$QGC" ]; then
   echo "QGroundControl started (log: /tmp/qgc.log)"
 fi
 
+# Gazebo GUI: on WSL2 the NVIDIA (D3D12) driver cannot run the default Ogre2 renderer in the GUI
+# (models never appear), so PX4 starts only the server (HEADLESS=1) and we open the GUI ourselves
+# with the Ogre1 renderer, still on the GPU. Override with GZ_GUI_ENGINE=ogre2.
+GZ_GUI_ENGINE=${GZ_GUI_ENGINE:-ogre}
+(
+  export GZ_IP=127.0.0.1
+  . "$PX4_DIR/build/px4_sitl_default/rootfs/gz_env.sh"
+  for i in $(seq 1 120); do
+    gz model --list 2>/dev/null | grep -q x500 && break
+    sleep 2
+  done
+  gz sim -g --render-engine-gui "$GZ_GUI_ENGINE" > /tmp/gz_gui.log 2>&1
+) &
+echo "Gazebo GUI will open once the drone is spawned (renderer: $GZ_GUI_ENGINE, log: /tmp/gz_gui.log)"
+
 cd "$PX4_DIR"
-make px4_sitl gz_x500
+HEADLESS=1 make px4_sitl gz_x500
