@@ -250,8 +250,14 @@ class Stage2Test(Node):
                  f'battery {self.batt.remaining * 100:.1f} %, PX4 mode {self.status.nav_state}')
 
     def land(self):
+        self.log('[land] descending to 3 m, then Land')
+        self.sp = [self.lpos.x, self.lpos.y, -3.0]
+        self.wait_until(lambda: self.pos_err() < 0.5, 120, 'descend to 3 m')
         self.command(VehicleCommand.VEHICLE_CMD_NAV_LAND)
-        self.wait_until(lambda: self.status.arming_state != VehicleStatus.ARMING_STATE_ARMED, 120, 'landing')
+        if self.wait_until(lambda: self.status.arming_state != VehicleStatus.ARMING_STATE_ARMED, 90, 'landing + disarm'):
+            self.log('[land] landed and disarmed')
+        else:
+            self.log(f'[land] still armed, PX4 mode {self.status.nav_state}, z {self.lpos.z:.1f} m')
 
     def report(self):
         r = self.results
