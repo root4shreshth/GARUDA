@@ -236,9 +236,10 @@ class Stage2Test(Node):
         self.attitude_mode = False
         self.sp = [self.lpos.x, self.lpos.y, self.lpos.z]
         log, self.imu_log = self.imu_log, None
-        t0 = log[0][0] if log else 0
-        win = [-az for (t, az) in log if 0.4e6 < t - t0 < 1.0e6]
-        f = sum(win) / len(win) if win else NAN
+        # PX4 switches to full thrust a little after we ask, so use the plateau: samples above 1.2 g,
+        # median to ignore the spin-up edge.
+        win = sorted(-az for (t, az) in log if -az > 1.2 * G)
+        f = win[len(win) // 2] if win else NAN
         self.results['tw_ratio'] = f / G
         self.log(f'[thrust] specific force {f:.2f} m/s^2 over {len(win)} IMU samples  ->  '
                  f'thrust-to-weight {self.results["tw_ratio"]:.2f} : 1')
