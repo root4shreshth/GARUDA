@@ -1,0 +1,80 @@
+#!/bin/sh
+#
+# @name GARUDA (Gazebo)
+#
+# @type Quadrotor
+#
+# @maintainer Team MetaMorphs-UU
+#
+# Tarot 650 class, 4.5 kg, T-Motor MN4014 KV400 + 15x5 CF, 6S 10 Ah.
+# Numbers: garuda_ws/docs/stage2_physics.md
+#
+
+. ${R}etc/init.d/rc.mc_defaults
+
+PX4_SIMULATOR=${PX4_SIMULATOR:=gz}
+PX4_GZ_WORLD=${PX4_GZ_WORLD:=default}
+PX4_SIM_MODEL=${PX4_SIM_MODEL:=garuda}
+
+param set-default SIM_GZ_EN 1
+
+# --- Geometry: motors at +-0.23 m (650 mm wheelbase), FRD frame ---
+param set-default CA_AIRFRAME 0
+param set-default CA_ROTOR_COUNT 4
+
+param set-default CA_ROTOR0_PX 0.23
+param set-default CA_ROTOR0_PY 0.23
+param set-default CA_ROTOR0_KM 0.05
+
+param set-default CA_ROTOR1_PX -0.23
+param set-default CA_ROTOR1_PY -0.23
+param set-default CA_ROTOR1_KM 0.05
+
+param set-default CA_ROTOR2_PX 0.23
+param set-default CA_ROTOR2_PY -0.23
+param set-default CA_ROTOR2_KM -0.05
+
+param set-default CA_ROTOR3_PX -0.23
+param set-default CA_ROTOR3_PY 0.23
+param set-default CA_ROTOR3_KM -0.05
+
+# --- Motors: command maps to rotor speed in rad/s (max 700 = MN4014 full throttle) ---
+param set-default SIM_GZ_EC_FUNC1 101
+param set-default SIM_GZ_EC_FUNC2 102
+param set-default SIM_GZ_EC_FUNC3 103
+param set-default SIM_GZ_EC_FUNC4 104
+
+param set-default SIM_GZ_EC_MIN1 100
+param set-default SIM_GZ_EC_MIN2 100
+param set-default SIM_GZ_EC_MIN3 100
+param set-default SIM_GZ_EC_MIN4 100
+
+param set-default SIM_GZ_EC_MAX1 700
+param set-default SIM_GZ_EC_MAX2 700
+param set-default SIM_GZ_EC_MAX3 700
+param set-default SIM_GZ_EC_MAX4 700
+
+# thrust ~ speed^2
+param set-default THR_MDL_FAC 1.0
+# predicted hover: 11.04 N / 25.7 N per motor
+param set-default MPC_THR_HOVER 0.43
+
+# --- Battery: 6S 10 Ah, ~17 min full discharge in simulation ---
+param set-default BAT1_N_CELLS 6
+param set-default BAT1_CAPACITY 10000
+param set-default SIM_BAT_DRAIN 1020
+param set-default SIM_BAT_MIN_PCT 0
+
+# --- Failsafes ---
+# Return at critical (7 %), land at emergency (5 %)
+param set-default COM_LOW_BAT_ACT 3
+param set-default RTL_RETURN_ALT 30
+# GCS data-link loss -> Return after 10 s
+param set-default NAV_DLL_ACT 2
+param set-default COM_DL_LOSS_T 10
+# RC loss -> Return
+param set-default NAV_RCL_ACT 2
+# Geofence: 1 km radius, 120 m ceiling -> Return
+param set-default GF_ACTION 3
+param set-default GF_MAX_HOR_DIST 1000
+param set-default GF_MAX_VER_DIST 120
