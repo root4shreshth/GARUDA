@@ -54,8 +54,9 @@ param set-default SIM_GZ_EC_MAX2 700
 param set-default SIM_GZ_EC_MAX3 700
 param set-default SIM_GZ_EC_MAX4 700
 
-# thrust ~ speed^2
-param set-default THR_MDL_FAC 1.0
+# thrust = k*w^2 with w = 100 + 600*u  ->  best fit of PX4's model fac*u^2 + (1-fac)*u is 0.69
+# (1.0 ignores the 100 rad/s idle offset and makes PX4 under-report hover thrust: 36 % instead of 43 %)
+param set-default THR_MDL_FAC 0.69
 # predicted hover: 11.04 N / 25.7 N per motor
 param set-default MPC_THR_HOVER 0.43
 
