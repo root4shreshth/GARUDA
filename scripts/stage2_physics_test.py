@@ -81,6 +81,7 @@ class Stage2Test(Node):
         self.attitude_mode = False
         self.att_q = [1.0, 0.0, 0.0, 0.0]
         self.results = {}
+        self.streaming = True
         self.create_timer(0.05, self.stream)   # 20 Hz offboard heartbeat
 
     # ---------- subscriptions ----------
@@ -94,6 +95,10 @@ class Stage2Test(Node):
         return int(self.get_clock().now().nanoseconds / 1000)
 
     def stream(self):
+        # Stop streaming once PX4 is asked to Land/Return: our setpoints land on the same uORB
+        # trajectory_setpoint topic and would hide the descent from PX4's land detector.
+        if not self.streaming:
+            return
         m = OffboardControlMode()
         m.timestamp = self.now_us()
         m.position = not self.attitude_mode
@@ -253,6 +258,7 @@ class Stage2Test(Node):
         self.log('[land] descending to 3 m, then Land')
         self.sp = [self.lpos.x, self.lpos.y, -3.0]
         self.wait_until(lambda: self.pos_err() < 0.5, 120, 'descend to 3 m')
+        self.streaming = False
         self.command(VehicleCommand.VEHICLE_CMD_NAV_LAND)
         if self.wait_until(lambda: self.status.arming_state != VehicleStatus.ARMING_STATE_ARMED, 90, 'landing + disarm'):
             self.log('[land] landed and disarmed')
