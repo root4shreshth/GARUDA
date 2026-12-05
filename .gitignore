@@ -1,0 +1,31 @@
+# colcon build output
+build/
+install/
+log/
+
+# third-party ROS packages cloned into src/ (see README for how to fetch them)
+src/px4_msgs/
+src/px4_ros_com/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
+
+# Large generated data: datasets, training runs, recordings, logs
+datasets/
+runs/
+bags/
+*.db3
+*.mcap
+*.ulg
+*.sqlite
+*.sqlite3
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
