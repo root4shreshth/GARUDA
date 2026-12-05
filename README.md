@@ -56,6 +56,16 @@ the external drive `F:` (`F:\WSL\Ubuntu-24.04\ext4.vhdx`), so nothing is install
    ```
 3. Do **not** install an NVIDIA driver inside WSL; the Windows driver is shared automatically.
 4. Keep all source code and builds inside the Linux filesystem (`~/`), never on `/mnt/f` (NTFS).
+5. Make Gazebo render on the NVIDIA GPU instead of the CPU (`llvmpipe`). On laptops with an
+   AMD/Intel iGPU as well, pick the NVIDIA adapter explicitly. Put this in `~/.garuda_env.sh`
+   and source it from the top of `~/.profile` and `~/.bashrc`:
+   ```bash
+   export GALLIUM_DRIVER=d3d12
+   export MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA
+   source /opt/ros/jazzy/setup.bash
+   [ -f ~/garuda_ws/install/setup.bash ] && source ~/garuda_ws/install/setup.bash
+   ```
+   Check with `glxinfo -B | grep renderer` → `D3D12 (NVIDIA GeForce ...)`.
 
 ## Stage 1 toolchain
 
