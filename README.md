@@ -89,3 +89,18 @@ cd ~/garuda_ws && colcon build && source install/setup.bash
 
 **Stage 1 check:** PX4 + Gazebo running, `MicroXRCEAgent udp4 -p 8888` in a second terminal,
 and `ros2 topic list | grep fmu` shows `/fmu/out/vehicle_odometry`.
+
+Tested versions: PX4 v1.18.0 (`px4_msgs` branch `release/1.18`), Gazebo Harmonic 8.x,
+ROS 2 Jazzy, Micro XRCE-DDS Agent v2.4.3.
+
+## Scripts
+
+| Script | What it does |
+|---|---|
+| `scripts/sim_x500.sh` | Starts the XRCE agent, QGroundControl and PX4 + Gazebo (GUI) with the stock x500. Type `commander takeoff` at `pxh>`. Add `--no-qgc` to skip QGC. |
+| `scripts/check_stage1.sh` | Headless automatic Stage 1 test: counts `/fmu` topics in ROS 2, takes off to 2.5 m, lands, prints PASS/FAIL. |
+
+From Windows PowerShell:
+```powershell
+wsl -d Ubuntu-24.04 -- bash -l /home/garuda/garuda_ws/scripts/sim_x500.sh
+```
