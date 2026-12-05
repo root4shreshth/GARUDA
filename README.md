@@ -117,7 +117,7 @@ cd ~/PX4-Autopilot && make px4_sitl gz_garuda
 | Hover throttle | 43 % | 40–60 % ✔ |
 | Stability (20 m step + 90° yaw step) | 44° peak tilt, settled in 2.9 s, body-rate RMS 0.009 rad/s | no oscillation ✔ |
 | Thrust-to-weight | 2.33 : 1 | ≈ 2.9 : 1 ✘ (bench data limit, see `docs/stage2_physics.md`) |
-| Flight time | see `docs/stage2_physics.md` | 15–18 min |
+| Flight time (hover until battery failsafe) | 16.3 min, then Return at 6.6 % | 15–18 min ✔ |
 
 ## Scripts
 
