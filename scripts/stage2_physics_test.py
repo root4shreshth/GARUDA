@@ -5,7 +5,7 @@ Stage 2 physics checks for GARUDA (build guide, Step 12), flown in Offboard mode
   hover      hover at 10 m; hover thrust from PX4's estimator + motor outputs   target 40-60 %
   stability  20 m sideways step + 90 deg yaw step; peak tilt, settling, residual
              angular-rate RMS (sustained oscillation shows up here)            no oscillation
-  thrust     1.0 s full collective thrust from a 20 m hover; T/W = (a_up + g)/g target ~2.9 : 1
+  thrust     1.5 s full collective thrust from a 20 m hover; T/W = -accel_z / g     target ~2.9 : 1
   --flight-time   hover until the battery failsafe switches PX4 to Return     target 15-18 min
 
 Needs PX4 SITL (gz_garuda) + MicroXRCEAgent running. Run through scripts/check_stage2.sh.
@@ -22,7 +22,7 @@ from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy, DurabilityPolicy, HistoryPolicy
 from px4_msgs.msg import (OffboardControlMode, TrajectorySetpoint, VehicleAttitudeSetpoint,
                           VehicleCommand, VehicleLocalPosition, VehicleStatus, VehicleOdometry,
-                          BatteryStatus)
+                          BatteryStatus, SensorCombined)
 
 G = 9.81
 PX4_BIN = '/home/garuda/PX4-Autopilot/build/px4_sitl_default/bin'
@@ -69,6 +69,8 @@ class Stage2Test(Node):
         self.create_subscription(VehicleStatus, '/fmu/out/vehicle_status_v4', self.on_status, qos)
         self.create_subscription(VehicleOdometry, '/fmu/out/vehicle_odometry', self.on_odom, qos)
         self.create_subscription(BatteryStatus, '/fmu/out/battery_status_v1', self.on_batt, qos)
+        self.create_subscription(SensorCombined, '/fmu/out/sensor_combined', self.on_imu, qos)
+        self.imu_log = None   # list of (px4 time us, specific force z) while recording
 
         self.lpos = None
         self.status = None
@@ -89,6 +91,10 @@ class Stage2Test(Node):
     def on_status(self, m): self.status = m
     def on_odom(self, m): self.odom = m
     def on_batt(self, m): self.batt = m
+
+    def on_imu(self, m):
+        if self.imu_log is not None:
+            self.imu_log.append((m.timestamp, m.accelerometer_m_s2[2]))
 
     # ---------- publishing ----------
     def now_us(self):
@@ -222,19 +228,20 @@ class Stage2Test(Node):
         self.spin_for(4)
         yaw = yaw_of(self.odom.q)
         self.att_q = [math.cos(yaw / 2), 0.0, 0.0, math.sin(yaw / 2)]
+        # The accelerometer measures specific force = thrust / mass (body z, FRD: negative = up),
+        # so at level attitude T/W = -acc_z / g, with no estimator lag. Window timed on PX4's clock.
+        self.imu_log = []
         self.attitude_mode = True
-        acc, t0 = [], time.time()
-
-        def sample():
-            dt = time.time() - t0
-            if 0.35 < dt < 0.95 and self.lpos is not None:
-                acc.append(-self.lpos.az)
-        self.spin_for(1.0, sample)
+        self.spin_for(1.5)
         self.attitude_mode = False
         self.sp = [self.lpos.x, self.lpos.y, self.lpos.z]
-        a_up = sum(acc) / len(acc) if acc else NAN
-        self.results['tw_ratio'] = (a_up + G) / G
-        self.log(f'[thrust] upward acceleration {a_up:.2f} m/s^2  ->  thrust-to-weight {self.results["tw_ratio"]:.2f} : 1')
+        log, self.imu_log = self.imu_log, None
+        t0 = log[0][0] if log else 0
+        win = [-az for (t, az) in log if 0.4e6 < t - t0 < 1.0e6]
+        f = sum(win) / len(win) if win else NAN
+        self.results['tw_ratio'] = f / G
+        self.log(f'[thrust] specific force {f:.2f} m/s^2 over {len(win)} IMU samples  ->  '
+                 f'thrust-to-weight {self.results["tw_ratio"]:.2f} : 1')
         self.spin_for(6)
 
     def test_flight_time(self):
