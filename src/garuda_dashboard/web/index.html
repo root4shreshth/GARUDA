@@ -2331,7 +2331,7 @@ const UI = {
       if (r.state === 'SCANNING') pct = scanEl / scanLen * 100;
       if (r.state === 'LOWERING') pct = r.tether_m / 6.5 * 100;
       if (r.radar.detected) tone = 'red';
-    } else if (d.mode === 'RTL') { title = 'Returning home'; sub = Math.round(d.dist_home) + ' m to go · ' + d.alt_agl.toFixed(0) + ' m high'; tone = S.marks.some((m) => m.label === 'Operator RTL') ? 'red' : 'blue'; }
+    } else if (d.mode === 'RTL') { const over = d.dist_home < 3; title = over ? 'Landing at home' : 'Returning home'; sub = over ? 'Descending onto the launch pad · ' + d.alt_agl.toFixed(1) + ' m' : Math.round(d.dist_home) + ' m to go · ' + d.alt_agl.toFixed(0) + ' m high'; tone = S.marks.some((m) => m.label === 'Operator RTL') ? 'red' : 'blue'; }
     else if (d.mode === 'LAND') { title = 'Landing'; sub = 'Descending · ' + d.alt_agl.toFixed(1) + ' m'; tone = 'red'; }
     else if (d.mode === 'LANDED') {
       const n = S.events.filter((e) => e.type === 'person').length;
