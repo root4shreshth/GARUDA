@@ -74,8 +74,18 @@ if [ "$HEADLESS_GUI" = 0 ]; then
       cat "$DEFAULT_GUI" "$WS/src/garuda_worlds/gui/drone_views.config" > /tmp/garuda_gui.config
       GUI_ARGS=(--gui-config /tmp/garuda_gui.config)
     fi
-    gz sim -g --render-engine-gui "$GZ_GUI_ENGINE" "${GUI_ARGS[@]}" > /tmp/gz_gui.log 2>&1 &
-    GUI_PID=$!
+    # the drone cameras start rendering on the GPU right after spawn; on WSL2 a window opened at the same
+    # moment can fail to get its OpenGL context, so wait for the first camera frame and retry if it dies
+    for i in $(seq 1 30); do gz topic -l 2>/dev/null | grep -q '^/garuda/rgb$' && break; sleep 1; done
+    sleep 3
+    for attempt in 1 2 3; do
+      gz sim -g --render-engine-gui "$GZ_GUI_ENGINE" "${GUI_ARGS[@]}" > /tmp/gz_gui.log 2>&1 &
+      GUI_PID=$!
+      sleep 12
+      kill -0 $GUI_PID 2>/dev/null && break
+      echo "Gazebo window failed to open (attempt $attempt), retrying ..."
+      sleep 3
+    done
     for i in $(seq 1 60); do gz service -l 2>/dev/null | grep -q '^/gui/follow$' && break; sleep 2; done
     # close chase camera: 2.5 m behind, 1.2 m above the drone (change with FOLLOW_OFFSET="x: -8, y: 0, z: 4")
     gz service -s /gui/follow --reqtype gz.msgs.StringMsg --reptype gz.msgs.Boolean --timeout 5000 --req 'data: "garuda_0"' > /dev/null
