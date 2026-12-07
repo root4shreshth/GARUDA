@@ -2318,7 +2318,7 @@ const UI = {
       title = near < 9 ? 'Going around an obstacle' : 'Searching the area';
       sub = near < 9 ? 'Something tall is ' + near.toFixed(1) + ' m ahead · detouring, then back on the line' : 'Line ' + Math.max(1, p.line) + ' of ' + p.lines + ' · ' + d.alt_agl.toFixed(0) + ' m high · ' + d.gs.toFixed(1) + ' m/s';
       pct = p.coverage; tone = near < 9 ? 'amber' : 'blue';
-    } else if (d.mode === 'INVESTIGATE') { title = 'Checking a possible survivor'; sub = 'Hovering low (' + d.alt_agl.toFixed(0) + ' m) and watching for movement'; tone = 'amber'; pct = p.coverage; }
+    } else if (d.mode === 'INVESTIGATE') { title = 'Checking a possible survivor'; sub = d.alt_agl > 16 ? 'Descending to 15 m for a closer look' : 'Hovering at ' + d.alt_agl.toFixed(0) + ' m and watching for movement'; tone = 'amber'; pct = p.coverage; }
     else if (d.mode === 'ROVER DEPLOY') {
       tone = 'amber';
       const scanLen = r.radar.scan_s || 18, scanEl = r.radar.elapsed_s != null ? r.radar.elapsed_s : Math.max(0, S.radar.buf.length / S.radar.fs - 2);
