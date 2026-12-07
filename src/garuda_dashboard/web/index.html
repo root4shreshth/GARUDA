@@ -429,6 +429,19 @@ table.tb{width:100%;border-collapse:collapse}
 .syscell.prox{display:flex;gap:10px;padding:8px 10px;align-items:center}
 .syscell.prox #cvProx{width:132px;height:132px;flex:none}
 .syscell .sens div:nth-last-child(-n+2){border-bottom:1px solid var(--line2)}
+
+#viewTabs{margin-left:12px}
+#camWall{display:none;flex:1;min-height:0;padding:8px;gap:8px;grid-template-columns:1fr 1fr;grid-template-rows:auto auto;align-content:start;background:#14161A}
+#mapPanel.cams #mapWrap{display:none}
+#mapPanel.cams #camWall{display:grid}
+.cw{background:#000;border:1px solid #2A2E35;border-radius:3px;overflow:hidden}
+.cw-fpv{grid-column:1/3}
+.cw-h{height:24px;display:flex;align-items:center;gap:6px;padding:0 10px;font-size:12px;color:#C9CED5;background:#1E2126;border-bottom:1px solid #2A2E35}
+.cw-h b{color:#fff;font-weight:600}
+.cw-h .mono{margin-left:auto;font-size:11px;color:#8A929C}
+#cwFPV{display:block;width:100%;height:410px}
+#cwRGB,#cwTH{display:block;width:100%;height:313px}
+#camSrc{max-width:70px}
 </style>
 </head>
 <body>
@@ -509,7 +522,7 @@ table.tb{width:100%;border-collapse:collapse}
 
     <!-- CENTRE: map -->
     <section class="panel" id="mapPanel">
-      <div class="ph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M1.5 3.5l4-1.5 5 1.5 4-1.5v10.5l-4 1.5-5-1.5-4 1.5z"/><path d="M5.5 2v10.5M10.5 3.5V14"/></svg><span class="t">Map</span><span class="r" style="margin-left:10px" id="mapSub">Sector 3 · offline basemap</span>
+      <div class="ph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M1.5 3.5l4-1.5 5 1.5 4-1.5v10.5l-4 1.5-5-1.5-4 1.5z"/><path d="M5.5 2v10.5M10.5 3.5V14"/></svg><span class="t" id="mainTitle">Map</span><div class="ctabs" id="viewTabs"><button data-v="map" class="on">Map</button><button data-v="cams">All cameras</button></div><span class="r" style="margin-left:10px" id="mapSub">Sector 3 · offline basemap</span>
         <div class="mhdr-tools"><button class="tbtn" id="btnFollow"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="8" cy="8" r="3"/><path d="M8 1v3M8 12v3M1 8h3M12 8h3"/></svg>Follow drone</button><button class="tbtn" id="btnFit">Fit sector</button><button class="tbtn" id="btnLayers"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M8 2l6 3-6 3-6-3z"/><path d="M2 8l6 3 6-3M2 11l6 3 6-3"/></svg>Layers</button></div>
       </div>
       <div id="mapWrap">
@@ -539,6 +552,11 @@ table.tb{width:100%;border-collapse:collapse}
           <span style="margin-left:auto">Drone <span class="mono" id="drLL">—</span></span>
         </div>
       </div>
+      <div id="camWall">
+        <div class="cw cw-fpv"><div class="cw-h"><b>Pilot view</b> · forward camera, 15° down<span class="mono" id="cwInfoFpv"></span></div><canvas id="cwFPV" width="1120" height="410"></canvas></div>
+        <div class="cw"><div class="cw-h"><b>Straight down</b> · survey camera (AI search)<span class="mono" id="cwInfoRgb"></span></div><canvas id="cwRGB" width="556" height="313"></canvas></div>
+        <div class="cw"><div class="cw-h"><b>Thermal</b> · body heat and fire<span class="mono" id="cwInfoTh"></span></div><canvas id="cwTH" width="556" height="313"></canvas></div>
+      </div>
     </section>
 
     <!-- RIGHT: who needs help, what the drone sees -->
@@ -552,7 +570,7 @@ table.tb{width:100%;border-collapse:collapse}
 
       <section class="panel" id="pCam">
         <div class="ph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="1.5" y="4" width="9.5" height="8" rx="1"/><path d="M11 7l3.5-2v6L11 9"/></svg><span class="t">Camera</span>
-          <div class="ctabs" id="camTabs"><button data-c="rgb" class="on">Colour</button><button data-c="th">Thermal</button><button data-c="fpv">Pilot view</button></div>
+          <div class="ctabs" id="camTabs"><button data-c="rgb" class="on">Down</button><button data-c="th">Thermal</button><button data-c="fpv">Pilot</button></div>
           <span class="r mono" id="camSrc">Vision Pi · Hailo-8</span><button class="tbtn" id="btnCamSrc" style="margin-left:6px"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2 4.5h12M2 8h12M2 11.5h12"/><circle cx="5" cy="4.5" r="1.3" fill="#fff"/><circle cx="10.5" cy="8" r="1.3" fill="#fff"/><circle cx="7" cy="11.5" r="1.3" fill="#fff"/></svg>Source</button></div>
         <div id="srcPop">
           <div class="sp-h">VIDEO SOURCES</div>
@@ -875,7 +893,7 @@ class LiveSource {
   constructor(url) { this.url = url; this.ws = null; this.connected = false; this.retry = 1000; this.connect(); }
   connect() {
     try { this.ws = new WebSocket(this.url); } catch (e) { this.schedule(); return; }
-    this.ws.onopen = () => { this.connected = true; this.retry = 1000; ingest({ type: 'log', data: { ts_ms: Date.now(), src: 'GCS', msg: 'Connected to ' + this.url, level: 'ok' } }); };
+    this.ws.onopen = () => { this.connected = true; this.retry = 1000; setTimeout(() => FEED.probe(), 4000); ingest({ type: 'log', data: { ts_ms: Date.now(), src: 'GCS', msg: 'Connected to ' + this.url, level: 'ok' } }); };
     this.ws.onmessage = (ev) => { try { ingest(JSON.parse(ev.data)); } catch (e) { console.warn('bad frame', e); } };
     this.ws.onclose = () => { if (this.connected) ingest({ type: 'log', data: { ts_ms: Date.now(), src: 'GCS', msg: 'Back end link lost – reconnecting', level: 'warn' } }); this.connected = false; this.schedule(); };
     this.ws.onerror = () => { };
@@ -1920,7 +1938,9 @@ const CAM = {
   frame(now) {
     if (now - this.lastRGB >= 33) { this.lastRGB = now; this.drawRGB(now); }
     if (now - this.lastTH >= 115) { this.lastTH = now; this.drawTH(now); }
-    if (this.view === 'fpv' && now - this.lastFPV >= 33) { this.lastFPV = now; this.drawFPV(); }
+    const wall = UI.mainView === 'cams';
+    if ((this.view === 'fpv' || wall) && now - this.lastFPV >= 33) { this.lastFPV = now; this.drawFPV(); }
+    if (wall && now - (this.lastWall || 0) >= 33) { this.lastWall = now; this.drawWall(); }
   },
   pose() { const d = S.drone; return { x: d.x, y: d.y, h: Math.max(2.5, d.alt_agl), hd: d.hdg * DEG }; },
   sceneDynamic(g, t, ppm) {
@@ -2008,6 +2028,20 @@ const CAM = {
     this.thRange = [lo, hi];
     this.drawBoxes(g, 'thermal', W, H, 2);
     this.hud(g, W, H, 'th');
+  },
+  blit(dst, src, mode) {
+    const g = dst.getContext('2d'), W = dst.width, H = dst.height, sw = src.width, sh = src.height;
+    const sc = mode === 'contain' ? Math.min(W / sw, H / sh) : Math.max(W / sw, H / sh);
+    if (mode === 'contain') { g.fillStyle = '#000'; g.fillRect(0, 0, W, H); }
+    g.imageSmoothingEnabled = true;
+    g.drawImage(src, (W - sw * sc) / 2, (H - sh * sc) / 2, sw * sc, sh * sc);
+  },
+  drawWall() {
+    this.blit($('cwFPV'), $('cvFPV'), 'cover');
+    this.blit($('cwRGB'), $('cvRGB'), 'cover');
+    this.blit($('cwTH'), $('cvTH'), 'contain');
+    const src = (slot) => FEED.slots[slot].kind === 'sim' ? (slot === 'fpv' ? 'not connected' : 'drawn view') : (FEED.slots[slot].auto ? 'Gazebo camera' : 'external');
+    $('cwInfoFpv').textContent = src('fpv'); $('cwInfoRgb').textContent = src('rgb'); $('cwInfoTh').textContent = src('thermal');
   },
   drawFPV() {
     const g = this.fpvCtx, W = 848, H = 477;
@@ -2112,6 +2146,21 @@ const CAM = {
    ===================================================================================== */
 const FEED = {
   slots: { rgb: { kind: 'sim' }, thermal: { kind: 'sim' }, fpv: { kind: 'sim' } },
+  async probe() {
+    if (!(SRC instanceof LiveSource)) return;
+    for (const name of ['rgb', 'fpv', 'thermal']) {
+      if (this.slots[name].kind !== 'sim') continue;
+      const ctl = new AbortController(), path = '/video/' + name + '.mjpg';
+      try {
+        const r = await fetch(location.origin + path, { signal: ctl.signal, cache: 'no-store' });
+        if (r.ok && (r.headers.get('content-type') || '').includes('multipart')) {
+          const rd = r.body.getReader(); await Promise.race([rd.read(), new Promise((res) => setTimeout(res, 4000))]);
+          this.auto({ [name]: path });
+        }
+      } catch (e) { /* stream not available */ }
+      ctl.abort();
+    }
+  },
   /* the back end announces the simulator's camera streams; use them unless the operator picked a camera */
   auto(streams) {
     for (const [name, path] of Object.entries(streams || {})) {
@@ -2246,6 +2295,16 @@ const UI = {
       CAM.view = b.dataset.c;
     });
     $('btnLayers').onclick = () => { $('layers').classList.toggle('show'); $('btnLayers').classList.toggle('on'); };
+    this.mainView = 'map';
+    document.querySelectorAll('#viewTabs button').forEach((b) => b.onclick = () => {
+      this.mainView = b.dataset.v;
+      document.querySelectorAll('#viewTabs button').forEach((x) => x.classList.toggle('on', x === b));
+      $('mapPanel').classList.toggle('cams', this.mainView === 'cams');
+      $('mainTitle').textContent = this.mainView === 'cams' ? 'Drone cameras' : 'Map';
+      ['btnFollow', 'btnFit', 'btnLayers'].forEach((id) => ($(id).style.display = this.mainView === 'cams' ? 'none' : ''));
+      $('mapSub').textContent = this.mainView === 'cams' ? 'live from GRD-01' : 'Sector 3 · offline basemap';
+      if (this.mainView === 'map') MAP.resize();
+    });
     $('repClose').onclick = () => $('report').classList.remove('show');
     $('repPrint').onclick = () => window.print();
     $('footSrc').textContent = SRC.label + ' · build 0.9.3';
