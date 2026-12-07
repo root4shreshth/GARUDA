@@ -80,5 +80,75 @@
     <plugin filename="MotorFailurePlugin"
       name="gz::sim::systems::MotorFailureSystem">
     </plugin>
+
+    <!-- Stage 3 cameras. Masses are token values: the 4.4 kg base_link already counts the full
+         4.5 kg all-up weight including the camera payload (docs/stage2_physics.md).
+         A gz camera looks along its link's +x with image-up = +z, so pitch +90 deg points it down
+         with the top of the image towards the nose. -->
+
+    <!-- Survey camera (Raspberry Pi Camera Module 3, 66 deg HFOV), straight down under the frame.
+         960x540 at 15 Hz in simulation to keep Gazebo near real time (real camera: 1280x720 at 30 fps). -->
+    <link name="rgb_camera_link">
+      <pose relative_to="base_link">0.06 0 -0.06 0 1.5708 0</pose>
+      <inertial><mass>0.01</mass><inertia><ixx>1e-6</ixx><iyy>1e-6</iyy><izz>1e-6</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+      <visual name="body"><geometry><box><size>0.025 0.025 0.012</size></box></geometry>
+        <material><ambient>0.1 0.1 0.1 1</ambient><diffuse>0.1 0.1 0.1 1</diffuse></material></visual>
+      <sensor name="rgb_camera" type="camera">
+        <topic>/garuda/rgb</topic>
+        <update_rate>15</update_rate>
+        <always_on>1</always_on>
+        <camera>
+          <horizontal_fov>1.1519</horizontal_fov>
+          <image><width>960</width><height>540</height><format>R8G8B8</format></image>
+          <clip><near>0.1</near><far>500</far></clip>
+          <noise><type>gaussian</type><mean>0</mean><stddev>0.007</stddev></noise>
+        </camera>
+      </sensor>
+    </link>
+    <joint name="rgb_camera_joint" type="fixed"><parent>base_link</parent><child>rgb_camera_link</child></joint>
+
+    <!-- Thermal camera (FLIR Lepton 3.5: 160x120, 57 deg, 8.7 Hz) next to the survey camera.
+         L16 pixels = temperature / 0.01 K; objects carry temperatures through gz-sim-thermal-system. -->
+    <link name="thermal_camera_link">
+      <pose relative_to="base_link">0.06 0.04 -0.06 0 1.5708 0</pose>
+      <inertial><mass>0.01</mass><inertia><ixx>1e-6</ixx><iyy>1e-6</iyy><izz>1e-6</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+      <visual name="body"><geometry><box><size>0.02 0.02 0.012</size></box></geometry>
+        <material><ambient>0.15 0.15 0.18 1</ambient><diffuse>0.15 0.15 0.18 1</diffuse></material></visual>
+      <sensor name="thermal_camera" type="thermal">
+        <topic>/garuda/thermal</topic>
+        <update_rate>8.7</update_rate>
+        <always_on>1</always_on>
+        <camera>
+          <horizontal_fov>0.9948</horizontal_fov>
+          <image><width>160</width><height>120</height><format>L16</format></image>
+          <clip><near>0.1</near><far>500</far></clip>
+        </camera>
+        <plugin filename="gz-sim-thermal-sensor-system" name="gz::sim::systems::ThermalSensor">
+          <min_temp>253.15</min_temp>
+          <max_temp>673.15</max_temp>
+          <resolution>0.01</resolution>
+        </plugin>
+      </sensor>
+    </link>
+    <joint name="thermal_camera_joint" type="fixed"><parent>base_link</parent><child>thermal_camera_link</child></joint>
+
+    <!-- Forward camera (OAK-D Lite colour camera, 73 deg HFOV), tilted 15 deg down: the pilot's view. -->
+    <link name="fpv_camera_link">
+      <pose relative_to="base_link">0.2 0 0.0 0 0.2618 0</pose>
+      <inertial><mass>0.01</mass><inertia><ixx>1e-6</ixx><iyy>1e-6</iyy><izz>1e-6</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+      <visual name="body"><geometry><box><size>0.02 0.09 0.022</size></box></geometry>
+        <material><ambient>0.2 0.2 0.22 1</ambient><diffuse>0.2 0.2 0.22 1</diffuse></material></visual>
+      <sensor name="fpv_camera" type="camera">
+        <topic>/garuda/fpv</topic>
+        <update_rate>15</update_rate>
+        <always_on>1</always_on>
+        <camera>
+          <horizontal_fov>1.2741</horizontal_fov>
+          <image><width>960</width><height>540</height><format>R8G8B8</format></image>
+          <clip><near>0.1</near><far>600</far></clip>
+        </camera>
+      </sensor>
+    </link>
+    <joint name="fpv_camera_joint" type="fixed"><parent>base_link</parent><child>fpv_camera_link</child></joint>
   </model>
 </sdf>
