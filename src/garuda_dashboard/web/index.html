@@ -303,108 +303,214 @@ table.tb{width:100%;border-collapse:collapse}
   #report .dh,#report .df{display:none}
   #repBody{overflow:visible;padding:0}
 }
+
+/* ===================== v2 layout: calmer, bigger, plain language ===================== */
+#app{grid-template-rows:48px 1fr 18px}
+#top{height:48px;padding:0 12px 0 16px}
+.wordmark{display:flex;flex-direction:column;line-height:13px;font-size:15px;letter-spacing:.2em;padding-right:6px}
+.wordmark span{font-size:9.5px;font-weight:600;letter-spacing:.24em;color:var(--tx3)}
+.tb-dim{color:var(--tx3)!important;font-size:12px!important}
+.tb-item{gap:5px}
+.phases{display:flex;list-style:none;gap:2px;margin:0;padding:0}
+.phases li{display:flex;align-items:center;gap:6px;height:28px;padding:0 12px 0 8px;font-size:12px;font-weight:500;color:var(--tx4);background:#F2F3F5;border:1px solid var(--line2)}
+.phases li:first-child{border-radius:3px 0 0 3px}.phases li:last-child{border-radius:0 3px 3px 0}
+.phases li i{font-style:normal;width:17px;height:17px;border-radius:50%;display:grid;place-items:center;font-size:10px;font-weight:600;border:1px solid #C9CED5;color:var(--tx3);background:#fff}
+.phases li.done{color:var(--tx2);background:#fff}
+.phases li.done i{background:var(--green);border-color:var(--green);color:#fff}
+.phases li.on{color:#fff;background:var(--blue);border-color:var(--blue)}
+.phases li.on i{background:#fff;color:var(--blue);border-color:#fff}
+.phases li.on.warn{background:var(--amber);border-color:var(--amber)}.phases li.on.warn i{color:var(--amber)}
+.phases li.on.red{background:var(--red);border-color:var(--red)}.phases li.on.red i{color:var(--red)}
+#main{grid-template-columns:320px 1fr 440px;grid-template-rows:1fr 196px;gap:8px;padding:8px}
+#colL,#colR{gap:8px}
+.ph{height:32px;padding:0 12px}
+.ph .t{font-size:13px;letter-spacing:.08em}
+.ph .stat{margin-left:6px}
+.ph.sub{border-top:1px solid var(--line2)}
+/* now card */
+.now{padding:9px 14px 10px 16px;border-left:4px solid var(--grey);flex:none}
+.now.s-blue{border-left-color:var(--blue)}.now.s-amber{border-left-color:var(--amber)}.now.s-red{border-left-color:var(--red)}.now.s-green{border-left-color:var(--green)}
+.now-k{font-size:10.5px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--tx3)}
+.now-t{font-size:21px;font-weight:600;line-height:27px;margin-top:3px;color:var(--tx)}
+.now-s{font-size:13px;line-height:18px;color:var(--tx2);margin-top:2px;min-height:18px}
+.now-p{display:flex;align-items:center;gap:10px;margin-top:7px}
+.now-pb{flex:1;height:6px;background:#E9ECEF;border-radius:3px;overflow:hidden}
+.now-pb i{display:block;height:100%;width:0;background:var(--blue);transition:width .4s}
+.now.s-amber .now-pb i{background:var(--amber)}.now.s-red .now-pb i{background:var(--red)}.now.s-green .now-pb i{background:var(--green)}
+#nowPct{font-size:12px;color:var(--tx2);min-width:44px;text-align:right}
+/* tiles */
+.tiles{display:grid;grid-template-columns:1fr 1fr;flex:1}
+.tile{padding:5px 12px 6px;border-bottom:1px solid var(--line2);border-right:1px solid var(--line2)}
+.tile:nth-child(2n){border-right:0}
+.tile:last-child{grid-column:1/3;border-bottom:0;display:flex;align-items:baseline;gap:12px}
+.tile:last-child .lbl{min-width:34px}
+.val.xl{font-size:24px;line-height:30px;font-weight:500}
+.val.lg{font-size:17px;line-height:22px}
+.val.xxl{font-size:30px;line-height:34px;font-weight:500}
+.tsub{font-size:11px;color:var(--tx3);margin-top:1px}
+.tsub .mono{color:var(--tx2)}
+#pFlight,#pBatt,#pProg,#pLinks{flex:none}
+.bat-row,.prog-row{display:flex;align-items:flex-end;justify-content:space-between;padding:5px 12px 6px}
+.bat-r{text-align:right}
+.prog-r{text-align:right}
+.bar.thick{height:8px;margin:0 12px;border-radius:2px}
+.bat-foot{padding:6px 12px 9px;font-size:11px}
+.found{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:8px 12px 9px}
+.fd{border:1px solid var(--line);border-radius:3px;padding:6px 6px 5px;text-align:center;display:flex;flex-direction:column;gap:1px}
+.fd b{font-size:19px;line-height:22px;font-weight:600}
+.fd span{font-size:10px;line-height:12px;color:var(--tx3)}
+.fd.r b{color:var(--red)}.fd.a b{color:#A86400}.fd.g b{color:var(--green)}.fd.n b{color:var(--tx2)}
+.fd.r.hot{background:var(--red-bg);border-color:#E5B4B4}
+.links{display:flex;flex-direction:column;padding:5px 12px 7px;gap:4px}
+.links .pill{height:24px;justify-content:flex-start;font-size:12px}
+.links .pill .mono{margin-left:auto}
+/* map */
+#mapPanel .ph{height:36px}
+#layers{display:none;top:48px;right:10px}
+#layers.show{display:block}
+#legend{left:10px;bottom:34px;grid-template-columns:auto auto auto;font-size:11.5px;padding:7px 10px;gap:4px 14px}
+#north{top:110px}
+/* survivors */
+#pAlerts{flex:1;min-height:0}
+#alertList{flex:1;overflow-y:auto;overflow-x:hidden;padding:8px 10px 4px;display:flex;flex-direction:column;gap:8px}
+.al-empty{padding:18px 8px;color:var(--tx3);font-size:13px;line-height:19px;text-align:center}
+.sv{border:1px solid var(--line);border-left:5px solid var(--grey);border-radius:3px;padding:9px 10px 9px 11px;cursor:pointer;background:#fff;position:relative}
+.sv.R{border-left-color:var(--red)}.sv.Y{border-left-color:var(--amber)}.sv.G{border-left-color:var(--green)}
+.sv.sel{box-shadow:0 0 0 2px var(--blue) inset}
+.sv.isack{background:#FAFBFC}
+.sv-h{display:flex;align-items:center;gap:8px}
+.sv-id{font-family:var(--mono);font-weight:600;font-size:16px}
+.chip{font-size:10.5px;font-weight:700;letter-spacing:.07em;padding:2px 7px;border-radius:2px;color:#fff}
+.chip.R{background:var(--red)}.chip.Y{background:var(--amber)}.chip.G{background:var(--green)}
+.sv-t{margin-left:auto;font-size:11.5px;color:var(--tx3)}
+.sv-what{font-size:14px;line-height:19px;margin-top:5px;color:var(--tx)}
+.sv-meta{font-size:11.5px;line-height:16px;margin-top:3px;color:var(--tx3);font-family:var(--mono)}
+.sv-act{display:flex;align-items:center;gap:8px;margin-top:7px}
+.sv .ack{position:static;height:26px;padding:0 12px;font-size:12px;letter-spacing:.02em;font-weight:600;border:1px solid var(--blue);color:var(--blue);background:#fff;border-radius:3px}
+.sv .ack:hover{background:var(--blue-bg)}
+.sv .acked{position:static;font-size:11.5px;color:var(--green);font-family:var(--sans);font-weight:500}
+.sv.flash{animation:flash 1.6s ease-out 1}.sv.flashA{animation:flashA 1.6s ease-out 1}
+#hazList{padding:6px 10px 10px;display:flex;flex-direction:column;gap:4px;flex:none}
+.hz{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:4px 2px}
+.hz i{width:10px;height:10px;border-radius:2px;flex:none}
+.hz .mono{font-size:11.5px;color:var(--tx3)}
+.hz .d{margin-left:auto;font-size:11px;color:var(--tx3)}
+/* camera */
+#pCam{flex:none}
+.ctabs{display:flex;margin-left:10px;border:1px solid #C9CED5;border-radius:3px;overflow:hidden}
+.ctabs button{height:22px;padding:0 10px;border:0;background:#fff;font-size:11.5px;font-weight:500;color:var(--tx2)}
+.ctabs button+button{border-left:1px solid #C9CED5}
+.ctabs button.on{background:#2A2F36;color:#fff}
+#camSrc{max-width:96px}
+.camview{display:none}.camview.on{display:block}
+#cvRGB{width:424px;height:238.5px}
+.thermRow{height:238.5px}
+#cvTH{width:318px;height:238.5px}
+.thstats{display:flex;flex-direction:column;justify-content:flex-end;gap:5px;margin-left:auto;text-align:right}
+.feedfoot{height:24px;display:flex;align-items:center;gap:12px;padding:0 10px;font-size:11px;color:var(--tx3);border-top:1px solid var(--line2)}
+.feedfoot .mono:last-child{margin-left:auto}
+/* bottom tabs */
+#bottom{grid-column:1/4;display:flex;flex-direction:column}
+.btabs{height:36px;display:flex;align-items:flex-end;gap:2px;padding:0 10px;border-bottom:1px solid var(--line);background:var(--head);flex:none}
+.btabs button{height:30px;padding:0 14px;border:1px solid transparent;border-bottom:0;background:none;font-size:12.5px;font-weight:500;color:var(--tx2);border-radius:3px 3px 0 0;display:flex;align-items:center;gap:7px;position:relative;top:1px}
+.btabs button.on{background:#fff;border-color:var(--line);color:var(--tx);font-weight:600}
+.btabs .r{margin-left:auto;align-self:center;font-size:11px;color:var(--tx3)}
+.tabst{font-size:10.5px;font-weight:600;padding:1px 6px;border-radius:2px;background:var(--grey-bg);color:var(--tx3)}
+.tabst.live{background:var(--blue);color:#fff}.tabst.hit{background:var(--red);color:#fff}
+.tabpane{display:none;flex:1;min-height:0}.tabpane.on{display:flex}
+#tab-tl #tlWrap{flex:1}
+#tab-rv #roverBody{flex:1}
+#tab-lg #logBox{flex:1;padding:6px 0}
+.sysgrid{display:grid;grid-template-columns:1.1fr 1fr 1fr 1fr;flex:1;min-height:0}
+.syscell{border-right:1px solid var(--line2);padding:6px 0;min-width:0}
+.syscell:last-child{border-right:0}
+.sysh{padding:2px 10px 6px}
+.syscell .seg2{margin:2px 10px 6px}
+.syscell.prox{display:flex;gap:10px;padding:8px 10px;align-items:center}
+.syscell.prox #cvProx{width:132px;height:132px;flex:none}
+.syscell .sens div:nth-last-child(-n+2){border-bottom:1px solid var(--line2)}
 </style>
 </head>
 <body>
 <div id="stage">
 <div id="app">
   <header id="top">
-    <div class="wordmark">GARUDA COMMAND CENTER</div>
+    <div class="wordmark">GARUDA<span>COMMAND CENTER</span></div>
     <div class="tb-sep"></div>
     <div class="tb-item"><span class="tb-lbl">Mission</span><span class="tb-val" id="tbMission"><b>M-07</b> · Flood SAR – Sector 3</span></div>
     <div class="tb-sep"></div>
+    <ol class="phases" id="phases">
+      <li data-p="ready"><i>1</i>Ready</li><li data-p="takeoff"><i>2</i>Take-off</li><li data-p="search"><i>3</i>Search</li>
+      <li data-p="respond"><i>4</i>Investigate / Rover</li><li data-p="return"><i>5</i>Return</li><li data-p="landed"><i>6</i>Landed</li>
+    </ol>
+    <div class="spacer"></div>
     <div class="tb-item"><span class="tb-lbl">Elapsed</span><span class="tb-val mono" id="tbElapsed">T+00:00:00</span></div>
     <div class="tb-sep"></div>
-    <div class="tb-item"><span class="tb-lbl">IST</span><span class="tb-val mono" id="tbIST">--:--:--</span><span class="tb-lbl" style="margin-left:8px">UTC</span><span class="tb-val mono" id="tbUTC" style="color:var(--tx2)">--:--:--</span></div>
+    <div class="tb-item"><span class="tb-val mono" id="tbIST">--:--:--</span><span class="tb-lbl">IST</span><span class="tb-val mono tb-dim" id="tbUTC">--:--:--</span><span class="tb-lbl">UTC</span></div>
     <div class="tb-sep"></div>
-    <div class="pills">
-      <span class="pill" id="lkSik"><i class="dot"></i>TELEMETRY 433 MHz<span class="mono">−71 dBm</span></span>
-      <span class="pill" id="lkLora"><i class="dot"></i>LoRa<span class="mono">−92 dBm</span></span>
-      <span class="pill" id="lkWifi"><i class="dot"></i>Wi-Fi/5G<span class="mono">−58 dBm</span></span>
-    </div>
-    <div class="spacer"></div>
-    <div class="tb-op">Op: <b>S. Srivastava</b></div>
-    <button class="btn" id="btnReport"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M4 1.5h5.5L12.5 4.5V14.5H4z"/><path d="M9.5 1.5v3h3M6 8h4.5M6 10.5h4.5M6 5.5h2"/></svg>Generate Report</button>
-    <button class="btn btn-rtl" id="btnRTL">RTL</button>
-    <button class="btn btn-abort" id="btnAbort">ABORT</button>
+    <div class="tb-op">Operator <b>S. Srivastava</b></div>
+    <button class="btn" id="btnReport"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M4 1.5h5.5L12.5 4.5V14.5H4z"/><path d="M9.5 1.5v3h3M6 8h4.5M6 10.5h4.5M6 5.5h2"/></svg>Report</button>
+    <button class="btn btn-rtl" id="btnRTL" title="Return to launch">RTL</button>
+    <button class="btn btn-abort" id="btnAbort" title="Land where it is">ABORT</button>
   </header>
 
   <div id="main">
-    <!-- LEFT -->
+    <!-- LEFT: the drone in plain words -->
     <div id="colL">
+      <section class="panel now" id="pNow">
+        <div class="now-k">Right now</div>
+        <div class="now-t" id="nowTitle">Ready for take-off</div>
+        <div class="now-s" id="nowSub">Press SPACE to start the mission</div>
+        <div class="now-p"><div class="now-pb"><i id="nowBar"></i></div><span class="mono" id="nowPct"></span></div>
+      </section>
+
       <section class="panel" id="pFlight">
-        <div class="ph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="3.5" cy="3.5" r="2"/><circle cx="12.5" cy="3.5" r="2"/><circle cx="3.5" cy="12.5" r="2"/><circle cx="12.5" cy="12.5" r="2"/><path d="M5 5l2 2M11 5L9 7M5 11l2-2M11 11L9 9"/><rect x="6.5" y="6.5" width="3" height="3"/></svg><span class="t">Drone Status</span><span class="r mono">GRD-01 · PX4 v1.18</span></div>
-        <div class="modebar" id="modeBar"><div data-m="MISSION">MISSION</div><div data-m="INVESTIGATE">INVESTIGATE</div><div data-m="ROVER DEPLOY">ROVER DEPLOY</div><div data-m="RTL">RTL</div></div>
-        <div class="armrow"><span class="stat n" id="stArm">DISARMED</span><span class="stat n" id="stPhase">STANDBY</span><span class="sub">PX4 <span class="mono" id="stPx4">HOLD</span></span></div>
-        <div class="kv">
-          <div class="w"><div class="lbl">Alt AGL · rangefinder</div><div class="val big" id="vAlt">0.0<span class="u">m</span></div></div>
-          <div class="w"><div class="lbl">Alt AMSL</div><div class="val big" id="vAmsl">121.8<span class="u">m</span></div></div>
-          <div><div class="lbl">Gnd speed</div><div class="val" id="vGs">0.0<span class="u">m/s</span></div></div>
-          <div><div class="lbl">Vert speed</div><div class="val" id="vVs">0.0<span class="u">m/s</span></div></div>
-          <div><div class="lbl">Heading</div><div class="val" id="vHdg">064<span class="u">°</span></div></div>
-          <div><div class="lbl">From home</div><div class="val" id="vHome">0<span class="u">m</span></div></div>
-          <div><div class="lbl">GPS</div><div class="val" id="vGps">3D · 16<span class="u">sat</span></div></div>
-          <div><div class="lbl">HDOP</div><div class="val" id="vHdop">0.71</div></div>
+        <div class="ph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="3.5" cy="3.5" r="2"/><circle cx="12.5" cy="3.5" r="2"/><circle cx="3.5" cy="12.5" r="2"/><circle cx="12.5" cy="12.5" r="2"/><path d="M5 5l2 2M11 5L9 7M5 11l2-2M11 11L9 9"/><rect x="6.5" y="6.5" width="3" height="3"/></svg><span class="t">Drone</span><span class="stat n" id="stArm">DISARMED</span><span class="r">PX4 <span class="mono" id="stPx4">HOLD</span></span><span id="stPhase" hidden></span></div>
+        <div class="tiles">
+          <div class="tile"><div class="lbl">Altitude</div><div class="val xl" id="vAlt">0.0<span class="u">m</span></div><div class="tsub">above ground · <span class="mono" id="vAmsl">121.8</span> m sea level</div></div>
+          <div class="tile"><div class="lbl">Speed</div><div class="val xl" id="vGs">0.0<span class="u">m/s</span></div><div class="tsub">climb <span class="mono" id="vVs">0.0</span> m/s</div></div>
+          <div class="tile"><div class="lbl">Heading</div><div class="val lg" id="vHdg">064<span class="u">°</span></div></div>
+          <div class="tile"><div class="lbl">From home</div><div class="val lg" id="vHome">0<span class="u">m</span></div></div>
+          <div class="tile"><div class="lbl">GPS</div><div class="val lg" id="vGps">3D · 16<span class="u">sat</span></div><div class="tsub">HDOP <span class="mono" id="vHdop">0.71</span></div></div>
         </div>
       </section>
 
       <section class="panel" id="pBatt">
-        <div class="ph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="1.5" y="4.5" width="12" height="7" rx="1"/><path d="M13.5 6.5h1v3h-1"/><path d="M3.5 6.5v3M5.5 6.5v3M7.5 6.5v3"/></svg><span class="t">Battery</span><span class="r mono">6S · 10 000 mAh</span></div>
-        <div class="bat-top">
-          <div><div class="lbl">Voltage</div><div class="val big" id="vBv">25.1<span class="u">V</span></div></div>
-          <div><div class="lbl">Charge</div><div class="val big" id="vBp">100<span class="u">%</span></div></div>
-          <div><div class="lbl">Current</div><div class="val big" id="vBa">0.4<span class="u">A</span></div></div>
-          <div style="margin-left:auto;text-align:right"><div class="lbl">Est. remaining</div><div class="val big" id="vBt">--:--</div></div>
+        <div class="ph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="1.5" y="4.5" width="12" height="7" rx="1"/><path d="M13.5 6.5h1v3h-1"/><path d="M3.5 6.5v3M5.5 6.5v3M7.5 6.5v3"/></svg><span class="t">Battery</span><span class="r mono">6S · 10 Ah</span></div>
+        <div class="bat-row">
+          <div class="val xxl" id="vBp">100<span class="u">%</span></div>
+          <div class="bat-r"><div class="lbl">Time left</div><div class="val lg" id="vBt">--:--</div></div>
         </div>
-        <div class="bar"><i id="vBbar" style="width:100%"></i><b style="left:20%"></b></div>
-        <div class="bat-foot"><span>Cell min <span class="mono" id="vBcell">4.19 V</span></span><span>Used <span class="mono" id="vBused">0 mAh</span></span><span>RTL reserve <span class="mono">20 %</span></span></div>
+        <div class="bar thick"><i id="vBbar" style="width:100%"></i><b style="left:20%" title="Return reserve 20 %"></b></div>
+        <div class="bat-foot"><span><span class="mono" id="vBv">25.1</span> V</span><span><span class="mono" id="vBa">0.4</span> A</span><span>cell <span class="mono" id="vBcell">4.19 V</span></span><span>used <span class="mono" id="vBused">0 mAh</span></span></div>
       </section>
 
-      <section class="panel" id="pCompute">
-        <div class="ph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="3.5" y="3.5" width="9" height="9" rx="1"/><rect x="6" y="6" width="4" height="4"/><path d="M6 1.5v2M10 1.5v2M6 12.5v2M10 12.5v2M1.5 6h2M1.5 10h2M12.5 6h2M12.5 10h2"/></svg><span class="t">Onboard Compute</span><span class="r mono">ROS 2 · dom 17</span></div>
-        <table class="tb">
-          <thead><tr><th>Node</th><th class="n">CPU</th><th class="n">Temp</th><th>Status</th></tr></thead>
-          <tbody>
-            <tr><td>Vision <span class="h">.11</span></td><td class="n mono" id="cVc">--</td><td class="n mono" id="cVt">--</td><td id="cVs"><span class="mono">AI 23 FPS</span></td></tr>
-            <tr><td>Navigation <span class="h">.12</span></td><td class="n mono" id="cNc">--</td><td class="n mono" id="cNt">--</td><td id="cNs"><span class="mono">uXRCE OK</span></td></tr>
-            <tr><td>Mission <span class="h">.13</span></td><td class="n mono" id="cMc">--</td><td class="n mono" id="cMt">--</td><td id="cMs"><span class="mono">DB OK</span></td></tr>
-          </tbody>
-        </table>
-      </section>
-
-      <section class="panel" id="pSensors">
-        <div class="ph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="8" cy="8" r="2"/><path d="M4.5 4.5a5 5 0 0 0 0 7M11.5 4.5a5 5 0 0 1 0 7M2.5 2.5a8 8 0 0 0 0 11M13.5 2.5a8 8 0 0 1 0 11"/></svg><span class="t">Sensor Health</span></div>
-        <div class="sens" id="sensList"></div>
-      </section>
-
-      <section class="panel" id="pThermal">
-        <div class="ph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M6.5 2.5a1.5 1.5 0 0 1 3 0v6.6a3 3 0 1 1-3 0z"/><path d="M8 6v5"/><path d="M11.5 4h2M11.5 6.5h2"/></svg><span class="t">Thermal Mode</span><span class="r mono">RGB–thermal fusion</span></div>
-        <div class="seg2" id="fusSeg"><div data-f="balanced" class="on">Balanced</div><div data-f="rgb_led">RGB-led (thermal crossover)</div></div>
-        <div class="trow">
-          <div><div class="lbl">Ground temp</div><div class="val" id="fBg">31.2<span class="u">°C</span></div></div>
-          <div><div class="lbl">Contrast</div><div class="val" id="fCt">6.1<span class="u">°C</span></div></div>
-          <div><div class="lbl">Weights rgb/th</div><div class="val" id="fW">0.5 / 0.5</div></div>
+      <section class="panel" id="pProg">
+        <div class="ph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M3 14.5V1.5M3 2h9l-2 3 2 3H3"/></svg><span class="t">Mission progress</span></div>
+        <div class="prog-row"><div class="val xxl" id="covPct">0.0<span class="u">%</span></div><div class="prog-r"><div class="lbl">Area searched</div><div class="mono tsub" id="covSub">0.00 / 0.80 ha · line 0/5</div></div></div>
+        <div class="bar thick"><i id="covBar" style="width:0%;background:var(--blue)"></i></div>
+        <div class="found">
+          <div class="fd r"><b class="mono" id="cntR">0</b><span>urgent</span></div>
+          <div class="fd a"><b class="mono" id="cntY">0</b><span>need help soon</span></div>
+          <div class="fd g"><b class="mono" id="cntG">0</b><span>stable</span></div>
+          <div class="fd n"><b class="mono" id="cntH">0</b><span>hazards</span></div>
         </div>
       </section>
 
-      <section class="panel" id="pProx" style="flex:1">
-        <div class="ph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="8" cy="8" r="6.5"/><circle cx="8" cy="8" r="3.5"/><path d="M8 8l4-4"/></svg><span class="t">Proximity</span><span class="r mono">LD19 + OAK-D · 72×5°</span></div>
-        <div id="proxWrap">
-          <canvas id="cvProx" width="252" height="252"></canvas>
-          <div class="prox-r">
-            <div><div class="lbl">Nearest</div><div class="val" id="pxMin">— <span class="u">&gt; 12 m</span></div></div>
-            <div><div class="lbl">Sector</div><div class="val" id="pxSec">—</div></div>
-            <div><div class="lbl">CP_DIST</div><div class="val">4.0<span class="u">m</span></div></div>
-            <div id="pxState"><span class="stat g">CLEAR</span></div>
-          </div>
+      <section class="panel" id="pLinks">
+        <div class="ph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="8" cy="8" r="1.6"/><path d="M5 5a4.2 4.2 0 0 0 0 6M11 5a4.2 4.2 0 0 1 0 6M2.8 2.8a7.3 7.3 0 0 0 0 10.4M13.2 2.8a7.3 7.3 0 0 1 0 10.4"/></svg><span class="t">Radio links</span></div>
+        <div class="links">
+          <span class="pill" id="lkSik"><i class="dot"></i>TELEMETRY 433 MHz<span class="mono">—</span></span>
+          <span class="pill" id="lkLora"><i class="dot"></i>LoRa 433 MHz<span class="mono">—</span></span>
+          <span class="pill" id="lkWifi"><i class="dot"></i>Wi-Fi/5G<span class="mono">—</span></span>
         </div>
       </section>
     </div>
 
-    <!-- CENTRE -->
+    <!-- CENTRE: map -->
     <section class="panel" id="mapPanel">
-      <div class="ph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M1.5 3.5l4-1.5 5 1.5 4-1.5v10.5l-4 1.5-5-1.5-4 1.5z"/><path d="M5.5 2v10.5M10.5 3.5V14"/></svg><span class="t">Operational Map</span><span class="r" style="margin-left:10px" id="mapSub">Sector 3 · offline basemap · WGS84</span>
-        <div class="mhdr-tools"><button class="tbtn on" id="btnFollow"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="8" cy="8" r="3"/><path d="M8 1v3M8 12v3M1 8h3M12 8h3"/></svg>Follow drone</button><button class="tbtn" id="btnFit">Fit sector</button></div>
+      <div class="ph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M1.5 3.5l4-1.5 5 1.5 4-1.5v10.5l-4 1.5-5-1.5-4 1.5z"/><path d="M5.5 2v10.5M10.5 3.5V14"/></svg><span class="t">Map</span><span class="r" style="margin-left:10px" id="mapSub">Sector 3 · offline basemap</span>
+        <div class="mhdr-tools"><button class="tbtn" id="btnFollow"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="8" cy="8" r="3"/><path d="M8 1v3M8 12v3M1 8h3M12 8h3"/></svg>Follow drone</button><button class="tbtn" id="btnFit">Fit sector</button><button class="tbtn" id="btnLayers"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M8 2l6 3-6 3-6-3z"/><path d="M2 8l6 3 6-3M2 11l6 3 6-3"/></svg>Layers</button></div>
       </div>
       <div id="mapWrap">
         <svg id="map" xmlns="http://www.w3.org/2000/svg"></svg>
@@ -415,20 +521,16 @@ table.tb{width:100%;border-collapse:collapse}
         </div>
         <div class="mctl" id="north"><svg width="18" height="32" viewBox="0 0 18 32"><path d="M9 3l5 15-5-3-5 3z" fill="#2A2F36"/><path d="M9 3v12" stroke="#fff" stroke-width=".8"/><text x="9" y="30" text-anchor="middle" font-size="10" font-weight="600" fill="#2A2F36" font-family="IBM Plex Sans,sans-serif">N</text></svg></div>
         <div class="mctl" id="layers">
-          <div class="lbl">Layers</div>
+          <div class="lbl">Show on map</div>
           <label><input type="checkbox" data-layer="survivors" checked>Survivors<span class="sw" style="border-color:var(--red)"></span></label>
           <label><input type="checkbox" data-layer="hazards" checked>Hazards<span class="sw" style="border-color:var(--amber)"></span></label>
-          <label><input type="checkbox" data-layer="coverage" checked>Coverage<span class="sw" style="border-color:var(--blue);border-top-style:dashed"></span></label>
-          <label><input type="checkbox" data-layer="routes" checked>Routes<span class="sw" style="border-color:var(--blue);border-top-style:dotted"></span></label>
+          <label><input type="checkbox" data-layer="coverage" checked>Searched area<span class="sw" style="border-color:var(--blue);border-top-style:dashed"></span></label>
+          <label><input type="checkbox" data-layer="routes" checked>Safe route<span class="sw" style="border-color:var(--blue);border-top-style:dotted"></span></label>
         </div>
         <div class="mctl" id="legend">
-          <span><i class="dot r"></i>RED · urgent</span><span><i class="dot a"></i>YELLOW · soon</span>
-          <span><i class="dot g"></i>GREEN · stable</span><span><svg width="14" height="10"><path d="M1 5h12" stroke="#1565C0" stroke-width="2" stroke-dasharray="1.5 2.5" stroke-linecap="round"/></svg>Safe route (advisory)</span>
-        </div>
-        <div class="mctl" id="cov">
-          <div class="lbl">Grid coverage</div>
-          <div class="val big" id="covPct">0.0<span class="u">%</span></div>
-          <div class="val" style="font-size:11.5px;color:var(--tx2)" id="covSub">0.00 / 0.84 ha · line 0/4</div>
+          <span><i class="dot r"></i>Urgent</span><span><i class="dot a"></i>Needs help soon</span><span><i class="dot g"></i>Stable</span>
+          <span><svg width="22" height="10"><path d="M1 5h20" stroke="#1565C0" stroke-width="2.4" stroke-dasharray="0.1 4.5" stroke-linecap="round"/></svg>Safe route for rescuers</span>
+          <span><svg width="14" height="12"><path d="M7 1L13 11H1z" fill="#1565C0"/></svg>Drone</span>
         </div>
         <div id="mapFoot">
           <div id="scalebar"><i id="sbBar" style="width:80px"></i><span class="mono" id="sbTxt">20 m</span></div>
@@ -439,10 +541,19 @@ table.tb{width:100%;border-collapse:collapse}
       </div>
     </section>
 
-    <!-- RIGHT -->
+    <!-- RIGHT: who needs help, what the drone sees -->
     <div id="colR">
+      <section class="panel" id="pAlerts">
+        <div class="ph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="8" cy="4" r="2.3"/><path d="M3 14.5c.5-3.5 2.4-5.3 5-5.3s4.5 1.8 5 5.3"/></svg><span class="t">Survivors</span><span class="r al-sum" id="alSum"></span></div>
+        <div id="alertList"><div class="al-empty">No survivors found yet. The drone reports here as soon as it sees someone.</div></div>
+        <div class="ph sub"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M8 1.8L14.8 13.8H1.2z"/><path d="M8 6v4M8 11.5v1"/></svg><span class="t">Hazards</span><span class="r" id="hazSum"></span></div>
+        <div id="hazList"></div>
+      </section>
+
       <section class="panel" id="pCam">
-        <div class="ph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="1.5" y="4" width="9.5" height="8" rx="1"/><path d="M11 7l3.5-2v6L11 9"/></svg><span class="t">Camera Feeds</span><span class="r mono" id="camSrc">Vision Pi · Hailo-8</span><button class="tbtn" id="btnCamSrc" style="margin-left:8px"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2 4.5h12M2 8h12M2 11.5h12"/><circle cx="5" cy="4.5" r="1.3" fill="#fff"/><circle cx="10.5" cy="8" r="1.3" fill="#fff"/><circle cx="7" cy="11.5" r="1.3" fill="#fff"/></svg>Source</button></div>
+        <div class="ph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="1.5" y="4" width="9.5" height="8" rx="1"/><path d="M11 7l3.5-2v6L11 9"/></svg><span class="t">Camera</span>
+          <div class="ctabs" id="camTabs"><button data-c="rgb" class="on">Colour</button><button data-c="th">Thermal</button></div>
+          <span class="r mono" id="camSrc">Vision Pi · Hailo-8</span><button class="tbtn" id="btnCamSrc" style="margin-left:6px"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2 4.5h12M2 8h12M2 11.5h12"/><circle cx="5" cy="4.5" r="1.3" fill="#fff"/><circle cx="10.5" cy="8" r="1.3" fill="#fff"/><circle cx="7" cy="11.5" r="1.3" fill="#fff"/></svg>Source</button></div>
         <div id="srcPop">
           <div class="sp-h">VIDEO SOURCES</div>
           <div class="sp-b">
@@ -455,41 +566,47 @@ table.tb{width:100%;border-collapse:collapse}
           </div>
           <div class="sp-f"><button class="btn left" id="spScan">Detect cameras</button><button class="btn" id="spCancel">Cancel</button><button class="btn" id="spApply" style="border-color:var(--blue);color:#fff;background:var(--blue)">Apply</button></div>
         </div>
-        <div class="feedhdr">RGB <span class="mono" id="rgbInfo">1280×720 · 30 fps</span><span class="rt"><span class="rec"><i></i>REC</span><span class="mono" id="rgbFrm">F 000000</span></span></div>
-        <div class="feed"><canvas id="cvRGB" width="756" height="426"></canvas><img class="camimg" id="imgRGB" alt=""></div>
-        <div class="feedhdr">THERMAL <span class="mono" id="thInfo">160×120 · 8.7 Hz · ironbow</span><span class="rt"><span class="mono" id="thFrm">F 000000</span></span></div>
-        <div class="thermRow">
-          <div class="feed" style="position:relative"><canvas id="cvTH" width="568" height="426"></canvas><img class="camimg" id="imgTH" alt=""></div>
-          <div class="thLeg">
-            <canvas id="cvTHScale" width="12" height="200"></canvas>
-            <div class="ticks"><span class="mono" id="thMax">—</span><span class="mono" id="thMid">—</span><span class="mono" id="thMin">—</span></div>
-            <div style="display:flex;flex-direction:column;justify-content:flex-end;gap:5px;margin-left:auto;text-align:right">
-              <div><div class="lbl">Spot</div><div class="val" id="thSpot">—</div></div>
-              <div><div class="lbl">Max</div><div class="val" id="thHot">—</div></div>
-              <div><div class="lbl">Bg median</div><div class="val" id="thBg">—</div></div>
+        <div class="camview on" id="cv-rgb">
+          <div class="feed"><canvas id="cvRGB" width="848" height="477"></canvas><img class="camimg" id="imgRGB" alt=""></div>
+          <div class="feedfoot"><span class="rec"><i></i>REC</span><span class="mono" id="rgbInfo">1280×720 · 30 fps</span><span class="mono" id="rgbFrm">F 000000</span></div>
+        </div>
+        <div class="camview" id="cv-th">
+          <div class="thermRow">
+            <div class="feed"><canvas id="cvTH" width="636" height="477"></canvas><img class="camimg" id="imgTH" alt=""></div>
+            <div class="thLeg">
+              <canvas id="cvTHScale" width="12" height="200"></canvas>
+              <div class="ticks"><span class="mono" id="thMax">—</span><span class="mono" id="thMid">—</span><span class="mono" id="thMin">—</span></div>
+              <div class="thstats">
+                <div><div class="lbl">Centre</div><div class="val" id="thSpot">—</div></div>
+                <div><div class="lbl">Hottest</div><div class="val" id="thHot">—</div></div>
+                <div><div class="lbl">Ground</div><div class="val" id="thBg">—</div></div>
+              </div>
             </div>
           </div>
+          <div class="feedfoot"><span class="mono" id="thInfo">160×120 · 8.7 Hz · ironbow</span><span class="mono" id="thFrm">F 000000</span></div>
         </div>
-      </section>
-
-      <section class="panel" id="pAlerts">
-        <div class="ph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M8 1.8L14.8 13.8H1.2z"/><path d="M8 6v4M8 11.5v1"/></svg><span class="t">Alerts / Events</span><span class="r al-sum" id="alSum"></span></div>
-        <div id="alertList"><div class="al-empty">No events. Monitoring.</div></div>
       </section>
     </div>
 
-    <!-- BOTTOM -->
-    <div id="bottom">
-      <section class="panel" id="pRover">
-        <div class="ph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M8 1v6"/><rect x="4" y="7" width="8" height="5" rx="1"/><circle cx="5.5" cy="13.5" r="1"/><circle cx="10.5" cy="13.5" r="1"/></svg><span class="t">Scout Rover</span><span class="r mono">SR-1 · UWB X4M200 · tether 10 m</span></div>
+    <!-- BOTTOM: details on demand -->
+    <section class="panel" id="bottom">
+      <div class="btabs" id="btabs">
+        <button data-t="tl" class="on">Mission timeline</button>
+        <button data-t="rv">Scout Rover <span class="tabst" id="rvTabState">docked</span></button>
+        <button data-t="lg">System log <span class="tabst mono" id="logSub">0</span></button>
+        <button data-t="sy">Onboard systems</button>
+        <span class="r mono" id="tlSub">T+0:00</span>
+      </div>
+      <div class="tabpane on" id="tab-tl"><div id="tlWrap"><svg id="tl"></svg></div></div>
+      <div class="tabpane" id="tab-rv">
         <div id="roverBody">
           <div class="rv-left">
             <div class="steps" id="rvSteps">
-              <div data-s="DOCKED"><i></i>Docked</div>
-              <div data-s="LOWERING"><i></i>Lowering</div>
-              <div data-s="ON GROUND"><i></i>On ground</div>
-              <div data-s="SCANNING"><i></i>Scanning</div>
-              <div data-s="RETRIEVING"><i></i>Retrieving</div>
+              <div data-s="DOCKED"><i></i>Docked under the drone</div>
+              <div data-s="LOWERING"><i></i>Lowering on the tether</div>
+              <div data-s="ON GROUND"><i></i>Driving into the gap</div>
+              <div data-s="SCANNING"><i></i>Listening for breathing</div>
+              <div data-s="RETRIEVING"><i></i>Coming back up</div>
             </div>
             <div class="rv-kv">
               <div><div class="lbl">Tether out</div><div class="val" id="rvTe">0.0<span class="u">m</span></div></div>
@@ -500,25 +617,52 @@ table.tb{width:100%;border-collapse:collapse}
           </div>
           <div class="rv-right">
             <div class="rv-plots">
-              <div class="rv-plot"><span class="lbl">Range bin <span class="mono" id="rvBin">—</span> · slow-time</span><canvas id="cvWave"></canvas></div>
-              <div class="rv-plot"><span class="lbl">Spectrum 0–1 Hz</span><canvas id="cvSpec"></canvas></div>
+              <div class="rv-plot"><span class="lbl">Chest movement at <span class="mono" id="rvBin">—</span></span><canvas id="cvWave"></canvas></div>
+              <div class="rv-plot"><span class="lbl">Breathing rhythm (0.1–0.5 Hz band shaded)</span><canvas id="cvSpec"></canvas></div>
             </div>
             <div class="rv-res" id="rvRes">Radar idle · rover docked</div>
           </div>
         </div>
-      </section>
-      <section class="panel" id="pTimeline">
-        <div class="ph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M1.5 8h13"/><path d="M4 5.5v5M8 4v8M12 6v4"/></svg><span class="t">Mission Timeline</span><span class="r mono" id="tlSub">T+00:00</span></div>
-        <div id="tlWrap"><svg id="tl"></svg></div>
-      </section>
-      <section class="panel" id="pLog">
-        <div class="ph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="1.5" y="2.5" width="13" height="11" rx="1"/><path d="M4 6l2 2-2 2M7.5 10.5h4"/></svg><span class="t">System Log</span><span class="r mono" id="logSub">mission.db · 0 entries</span></div>
-        <div id="logBox"></div>
-      </section>
-    </div>
+      </div>
+      <div class="tabpane" id="tab-lg"><div id="logBox"></div></div>
+      <div class="tabpane" id="tab-sy">
+        <div class="sysgrid">
+          <div class="syscell">
+            <div class="lbl sysh">Onboard computers</div>
+            <table class="tb">
+              <thead><tr><th>Node</th><th class="n">CPU</th><th class="n">Temp</th><th>Status</th></tr></thead>
+              <tbody>
+                <tr><td>Vision <span class="h">.11</span></td><td class="n mono" id="cVc">--</td><td class="n mono" id="cVt">--</td><td id="cVs"><span class="mono">AI 23 FPS</span></td></tr>
+                <tr><td>Navigation <span class="h">.12</span></td><td class="n mono" id="cNc">--</td><td class="n mono" id="cNt">--</td><td id="cNs"><span class="mono">uXRCE OK</span></td></tr>
+                <tr><td>Mission <span class="h">.13</span></td><td class="n mono" id="cMc">--</td><td class="n mono" id="cMt">--</td><td id="cMs"><span class="mono">DB OK</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="syscell"><div class="lbl sysh">Sensors</div><div class="sens" id="sensList"></div></div>
+          <div class="syscell">
+            <div class="lbl sysh">Thermal mode · RGB–thermal fusion</div>
+            <div class="seg2" id="fusSeg"><div data-f="balanced" class="on">Balanced</div><div data-f="rgb_led">RGB-led (thermal crossover)</div></div>
+            <div class="trow">
+              <div><div class="lbl">Ground temp</div><div class="val" id="fBg">31.2<span class="u">°C</span></div></div>
+              <div><div class="lbl">Contrast</div><div class="val" id="fCt">6.1<span class="u">°C</span></div></div>
+              <div><div class="lbl">Weights rgb/th</div><div class="val" id="fW">0.5 / 0.5</div></div>
+            </div>
+          </div>
+          <div class="syscell prox">
+            <canvas id="cvProx" width="252" height="252"></canvas>
+            <div class="prox-r">
+              <div class="lbl sysh" style="grid-column:1/3">Obstacles · LiDAR 360°</div>
+              <div><div class="lbl">Nearest</div><div class="val" id="pxMin">— <span class="u">&gt; 12 m</span></div></div>
+              <div><div class="lbl">Sector</div><div class="val" id="pxSec">—</div></div>
+              <div id="pxState"><span class="stat g">CLEAR</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
   </div>
   <div id="camHost"></div>
-  <div id="foot"><span>Prototype UI · simulated mission data</span><span class="mono" id="footSrc">src: sim · build 0.9.3</span></div>
+  <div id="foot"><span>Prototype UI · simulated mission data</span><span class="mono" id="footSrc">src: sim · build 0.9.4</span></div>
 </div>
 
 <!-- confirm dialog -->
@@ -1796,7 +1940,7 @@ const CAM = {
     g.strokeStyle = '#C9A227'; g.lineWidth = 0.1 * k; g.lineCap = 'round'; g.beginPath(); g.moveTo(X(p3[0] + 0.22), Y(p3[1])); g.lineTo(X(p3[0] + 0.22 + 0.55 * Math.cos(wa)), Y(p3[1] + 0.55 * Math.sin(wa))); g.stroke();
   },
   drawRGB(now) {
-    const g = this.rgbCtx, W = 756, H = 426;
+    const g = this.rgbCtx, W = 848, H = 477;
     this.frm++;
     if (FEED.slots.rgb.kind !== 'sim') { this.drawReal(g, W, H, 'rgb'); return; }
     if (!WORLD || !this.ortho) { g.fillStyle = '#1B1D20'; g.fillRect(0, 0, W, H); if (!$('imgRGB').src) { g.fillStyle = '#8A929C'; g.font = '500 20px IBM Plex Mono, monospace'; g.textAlign = 'center'; g.fillText('NO VIDEO · waiting for stream', W / 2, H / 2); g.textAlign = 'left'; } this.drawBoxes(g, 'rgb', W, H, 2); this.hud(g, W, H, 'rgb'); return; }
@@ -1814,7 +1958,7 @@ const CAM = {
     this.hud(g, W, H, 'rgb');
   },
   drawTH(now) {
-    const g = this.thCtx, W = 568, H = 426;
+    const g = this.thCtx, W = 636, H = 477;
     this.thFrm++;
     if (FEED.slots.thermal.kind !== 'sim') { this.drawReal(g, W, H, 'thermal'); return; }
     if (!WORLD || !this.T0) { g.fillStyle = '#1B1D20'; g.fillRect(0, 0, W, H); if (!$('imgTH').src) { g.fillStyle = '#8A929C'; g.font = '500 20px IBM Plex Mono, monospace'; g.textAlign = 'center'; g.fillText('NO THERMAL STREAM', W / 2, H / 2); g.textAlign = 'left'; } this.drawBoxes(g, 'thermal', W, H, 2); this.hud(g, W, H, 'th'); const ts = S.thermalStats; if (ts) this.thStats(ts.min_c, ts.max_c, ts.spot_c, ts.bg_c); return; }
@@ -2052,7 +2196,7 @@ const UI = {
   init() {
     $('sensList').innerHTML = SENSORS.map(([k, n]) => `<div><i class="dot g" id="sd_${k}"></i>${n}<span class="mono" id="sr_${k}">—</span></div>`).join('');
     $('alertList').addEventListener('click', (e) => {
-      const b = e.target.closest('.ack'); const row = e.target.closest('.al');
+      const b = e.target.closest('.ack'); const row = e.target.closest('.sv');
       if (b) { e.stopPropagation(); SRC.send({ cmd: 'ack', event_id: b.dataset.id, operator: OPERATOR }); if (SRC instanceof LiveSource) ingest({ type: 'ack', data: { event_id: b.dataset.id, operator: OPERATOR, ts_ms: SRC.nowMs() } }); return; }
       if (row) this.select(row.dataset.id, true);
     });
@@ -2060,10 +2204,24 @@ const UI = {
     $('btnAbort').onclick = () => this.confirm('ABORT MISSION', 'Command GRD-01 to stop and <b>land at its current position</b>.<br><br>Use only if continuing the flight is unsafe.', 'Confirm ABORT', () => SRC.send({ cmd: 'abort' }));
     $('cfCancel').onclick = () => $('confirmDlg').classList.remove('show');
     $('btnReport').onclick = () => this.report();
+    this.tab = 'tl'; this.tabManual = -1e9;
+    document.querySelectorAll('#btabs button').forEach((b) => b.onclick = () => { this.tabManual = performance.now(); this.showTab(b.dataset.t); });
+    document.querySelectorAll('#camTabs button').forEach((b) => b.onclick = () => {
+      document.querySelectorAll('#camTabs button').forEach((x) => x.classList.toggle('on', x === b));
+      $('cv-rgb').classList.toggle('on', b.dataset.c === 'rgb'); $('cv-th').classList.toggle('on', b.dataset.c === 'th');
+    });
+    $('btnLayers').onclick = () => { $('layers').classList.toggle('show'); $('btnLayers').classList.toggle('on'); };
     $('repClose').onclick = () => $('report').classList.remove('show');
     $('repPrint').onclick = () => window.print();
     $('footSrc').textContent = SRC.label + ' · build 0.9.3';
     if (SRC instanceof LiveSource) $('foot').firstElementChild.textContent = 'Live data · ' + SRC.url;
+  },
+  showTab(t) {
+    this.tab = t;
+    document.querySelectorAll('#btabs button').forEach((b) => b.classList.toggle('on', b.dataset.t === t));
+    document.querySelectorAll('.tabpane').forEach((p) => p.classList.toggle('on', p.id === 'tab-' + t));
+    if (t === 'lg') S.dirty.log = true;
+    if (t === 'tl') this.lastTL = 0;
   },
   confirm(title, body, okTxt, fn) {
     $('cfTitle').textContent = title; $('cfBody').innerHTML = body; $('cfOk').textContent = okTxt;
@@ -2080,7 +2238,7 @@ const UI = {
     if (S.dirty.site && S.site) { S.dirty.site = false; MAP.onSite(); CAM.onSite(); }
     if (S.dirty.mission) { S.dirty.mission = false; MAP.onMission(); MAP.renderMarks(); }
     MAP.frame();
-    if (S.dirty.events) { S.dirty.events = false; this.renderAlerts(); }
+    if (S.dirty.events || S.dirty.hazListN !== S.hazards.length || now - (this._alertsAt || 0) > 10000) { S.dirty.events = false; S.dirty.hazListN = S.hazards.length; this.renderAlerts(); }
     if (S.dirty.log) { S.dirty.log = false; this.renderLog(); }
     CAM.frame(now);
     if (now - this.lastTop > 100) { this.lastTop = now; this.renderTop(); this.renderLeft(); }
@@ -2106,17 +2264,17 @@ const UI = {
   renderLeft() {
     const d = S.drone, set = (id, html) => { const el = $(id); if (el._v !== html) { el._v = html; el.innerHTML = html; } };
     const u = (s) => `<span class="u">${s}</span>`;
-    document.querySelectorAll('#modeBar div').forEach((el) => { const on = el.dataset.m === d.mode || (el.dataset.m === 'RTL' && (d.mode === 'RTL')); el.className = on ? 'on' + (el.dataset.m === 'RTL' ? ' rtl' : '') : ''; });
+    this.renderNow(d);
     set('stArm', d.armed ? 'ARMED' : 'DISARMED'); $('stArm').className = 'stat ' + (d.armed ? 'a' : 'n');
     const phase = ['MISSION', 'INVESTIGATE', 'ROVER DEPLOY', 'RTL'].includes(d.mode) ? (d.mode === 'RTL' && d.px4_mode === 'AUTO.LAND' ? 'LANDING' : 'AIRBORNE') : d.mode;
     set('stPhase', phase); $('stPhase').className = 'stat ' + (phase === 'AIRBORNE' || phase === 'TAKEOFF' || phase === 'LANDING' ? 'b' : phase === 'LAND' ? 'r' : 'n');
     set('stPx4', d.px4_mode);
-    set('vAlt', d.alt_agl.toFixed(1) + u('m')); set('vAmsl', d.alt_amsl.toFixed(1) + u('m'));
-    set('vGs', d.gs.toFixed(1) + u('m/s')); set('vVs', (d.vs >= 0 ? '+' : '−') + Math.abs(d.vs).toFixed(1) + u('m/s'));
+    set('vAlt', d.alt_agl.toFixed(1) + u('m')); set('vAmsl', d.alt_amsl.toFixed(1));
+    set('vGs', d.gs.toFixed(1) + u('m/s')); set('vVs', (d.vs >= 0 ? '+' : '−') + Math.abs(d.vs).toFixed(1));
     set('vHdg', pad(Math.round(d.hdg) % 360, 3) + u('°')); set('vHome', Math.round(d.dist_home) + u('m'));
     set('vGps', d.gps.fix + ' · ' + d.gps.sats + u('sats')); set('vHdop', (+d.gps.hdop).toFixed(2));
     const b = S.battery;
-    set('vBv', b.v.toFixed(1) + u('V')); set('vBp', Math.floor(b.pct) + u('%')); set('vBa', b.a.toFixed(1) + u('A'));
+    set('vBv', b.v.toFixed(1)); set('vBp', Math.floor(b.pct) + u('%')); set('vBa', b.a.toFixed(1));
     set('vBt', b.remaining_s == null ? '--:--' : pad(Math.floor(b.remaining_s / 60)) + ':' + pad(Math.floor(b.remaining_s % 60)));
     $('vBbar').style.width = clamp(b.pct, 0, 100) + '%'; $('vBbar').style.background = b.pct > 50 ? 'var(--green)' : b.pct > 30 ? 'var(--amber)' : 'var(--red)';
     set('vBcell', b.cell_min.toFixed(2) + ' V'); set('vBused', Math.round(b.used_mah) + ' mAh');
@@ -2133,7 +2291,58 @@ const UI = {
     const p = S.progress;
     set('covPct', p.coverage.toFixed(1) + u('%'));
     set('covSub', p.covered_ha.toFixed(2) + ' / ' + (S.mission.area_ha || 0).toFixed(2) + ' ha · line ' + p.line + '/' + p.lines);
+    $('covBar').style.width = clamp(p.coverage, 0, 100) + '%';
+    const persons = S.events.filter((e) => e.type === 'person');
+    const cnt = (t) => persons.filter((e) => e.triage === t).length;
+    set('cntR', String(cnt('RED'))); set('cntY', String(cnt('YELLOW'))); set('cntG', String(cnt('GREEN'))); set('cntH', String(S.hazards.length));
+    $('cntR').parentElement.classList.toggle('hot', cnt('RED') > 0);
     $('drLL').textContent = fmtLat(d.lat) + ', ' + fmtLon(d.lon) + ' · ' + d.alt_agl.toFixed(1) + ' m AGL';
+  },
+  renderNow(d) {
+    const r = S.rover, p = S.progress, t = SRC.missionTime();
+    const ph = { STANDBY: 'ready', TAKEOFF: 'takeoff', MISSION: 'search', INVESTIGATE: 'respond', 'ROVER DEPLOY': 'respond', RTL: 'return', LAND: 'return', LANDED: 'landed' }[d.mode] || 'ready';
+    const order = ['ready', 'takeoff', 'search', 'respond', 'return', 'landed'], k = order.indexOf(ph);
+    document.querySelectorAll('#phases li').forEach((li, i) => {
+      let c = i < k ? 'done' : i === k ? 'on' : '';
+      if (i === 3 && k > 3 && !S.events.some((e) => e.type === 'person')) c = '';
+      if (i === k && (ph === 'respond')) c += ' warn';
+      if (i === k && ph === 'return' && S.ended === false && S.marks.some((m) => m.label === 'Operator RTL' || m.label === 'ABORT')) c += ' red';
+      if (ph === 'landed' && i === k) c = 'done';
+      if (li.className !== c) li.className = c;
+    });
+    let title, sub, pct = null, tone = 'blue';
+    const near = Math.min.apply(null, (S.obstacles.sectors || [12]).filter((v, i) => i * 5 <= 60 || i * 5 >= 300));
+    if (d.mode === 'STANDBY') { title = 'Ready for take-off'; sub = SRC instanceof SimSource || S.drone.lat ? 'Press SPACE to start the mission' : 'Waiting for the drone to connect'; tone = 'grey'; }
+    else if (d.mode === 'TAKEOFF') { title = 'Taking off'; sub = 'Climbing to ' + (S.mission.alt_m || 20).toFixed(0) + ' m · now ' + d.alt_agl.toFixed(1) + ' m'; pct = d.alt_agl / (S.mission.alt_m || 20) * 100; }
+    else if (d.mode === 'MISSION') {
+      title = near < 9 ? 'Going around an obstacle' : 'Searching the area';
+      sub = near < 9 ? 'Something tall is ' + near.toFixed(1) + ' m ahead · detouring, then back on the line' : 'Line ' + Math.max(1, p.line) + ' of ' + p.lines + ' · ' + d.alt_agl.toFixed(0) + ' m high · ' + d.gs.toFixed(1) + ' m/s';
+      pct = p.coverage; tone = near < 9 ? 'amber' : 'blue';
+    } else if (d.mode === 'INVESTIGATE') { title = 'Checking a possible survivor'; sub = 'Hovering low (' + d.alt_agl.toFixed(0) + ' m) and watching for movement'; tone = 'amber'; pct = p.coverage; }
+    else if (d.mode === 'ROVER DEPLOY') {
+      tone = 'amber';
+      const scanLen = r.radar.scan_s || 18, scanEl = r.radar.elapsed_s != null ? r.radar.elapsed_s : Math.max(0, S.radar.buf.length / S.radar.fs - 2);
+      const msgs = { DOCKED: ['Moving over the rubble gap', 'Holding ' + d.alt_agl.toFixed(1) + ' m above the gap before lowering the rover'],
+        LOWERING: ['Lowering the Scout Rover', 'Into the collapsed building · tether ' + r.tether_m.toFixed(1) + ' m out'],
+        'ON GROUND': ['Rover driving into the gap', 'It stops 1.5 m inside, then stays still'],
+        SCANNING: r.radar.detected ? ['Breathing found under the rubble', r.radar.bpm + ' breaths per minute · finishing the scan'] : ['Listening for breathing under the rubble', 'UWB radar scan · ' + Math.round(scanEl) + ' of ' + scanLen + ' s'],
+        RETRIEVING: ['Bringing the rover back up', r.radar.detected ? 'Breathing was found · ' + r.radar.bpm + ' breaths per minute' : 'No breathing confirmed at this gap'] };
+      [title, sub] = msgs[r.state] || ['Scout Rover deployment', ''];
+      if (r.state === 'SCANNING') pct = scanEl / scanLen * 100;
+      if (r.state === 'LOWERING') pct = r.tether_m / 6.5 * 100;
+      if (r.radar.detected) tone = 'red';
+    } else if (d.mode === 'RTL') { title = 'Returning home'; sub = Math.round(d.dist_home) + ' m to go · ' + d.alt_agl.toFixed(0) + ' m high'; tone = S.marks.some((m) => m.label === 'Operator RTL') ? 'red' : 'blue'; }
+    else if (d.mode === 'LAND') { title = 'Landing'; sub = 'Descending · ' + d.alt_agl.toFixed(1) + ' m'; tone = 'red'; }
+    else if (d.mode === 'LANDED') {
+      const n = S.events.filter((e) => e.type === 'person').length;
+      title = 'Mission complete'; sub = n + ' survivor' + (n === 1 ? '' : 's') + ' found · ' + p.coverage.toFixed(0) + ' % searched · open Report'; tone = 'green'; pct = 100;
+    } else { title = d.mode; sub = ''; }
+    const card = $('pNow'), cls = 'panel now s-' + tone;
+    if (card.className !== cls) card.className = cls;
+    if ($('nowTitle').textContent !== title) $('nowTitle').textContent = title;
+    if ($('nowSub').textContent !== sub) $('nowSub').textContent = sub;
+    $('nowBar').style.width = (pct == null ? 0 : clamp(pct, 0, 100)) + '%';
+    $('nowPct').textContent = pct == null ? '' : Math.round(clamp(pct, 0, 100)) + ' %';
   },
   renderProx() {
     const cv = $('cvProx'), g = cv.getContext('2d'), W = 252, C = W / 2, R = 116, sc = R / 12;
@@ -2160,35 +2369,44 @@ const UI = {
     else { $('pxMin').innerHTML = '&gt;12' + u('m'); $('pxSec').textContent = '—'; const h = '<span class="stat g">CLEAR</span>'; if (st._v !== h) { st._v = h; st.innerHTML = h; } }
   },
   renderAlerts() {
-    const list = $('alertList'), ev = S.events;
-    if (!ev.length) { list.innerHTML = '<div class="al-empty">No events. Monitoring.</div>'; $('alSum').innerHTML = ''; return; }
-    const now = performance.now();
-    const hz = { fire: 'Fire · hazard zone', debris: 'Debris · road blocked', flood: 'Flood', smoke: 'Smoke' };
-    list.innerHTML = ev.map((e) => {
-      const cls = e.type === 'person' ? e.triage[0] : (e.type === 'fire' ? 'R' : 'Y');
-      const pill = e.type === 'person' ? `<span class="stat ${cls === 'R' ? 'r' : cls === 'Y' ? 'a' : 'g'}">${e.triage}</span>` : `<span class="stat n">HAZARD</span>`;
-      const ty = e.type === 'person' ? (e.sources.includes('uwb') ? 'Person · breathing (UWB)' : 'Person · ' + (e.sources.length > 1 ? 'fused' : e.sources[0])) : hz[e.type] || e.type;
-      const near = (e.nearby_hazards || []).filter((n) => n.type !== 'flood' || n.dist_m < 40).slice(0, 1).map((n) => n.type + ' ' + n.dist_m + ' m').join('');
-      const flash = !e._flashed && !e.acked && (cls === 'R' || cls === 'Y') && now - e._new < 1500 ? (cls === 'R' ? ' flash' : ' flashA') : '';
-      e._flashed = true;
-      const l3 = [e.event_id, e.sources.join('+'), e.via ? e.via + ' ✓' : '', e.snap === 'queued' ? 'snap queued' : 'snap synced', near].filter(Boolean).join(' · ');
-      return `<div class="al ${cls}${e.acked ? ' isack' : ''}${S.selected === e.event_id ? ' sel' : ''}${flash}" data-id="${e.event_id}">
-        <div class="cb"></div>
-        <div class="l1"><span class="id">${e.label}</span>${pill}<span class="ty">${ty}</span></div>
-        <div class="tm">${istHMS(e.ts_ms)}</div>
-        <div class="l2">${fmtLat(e.lat)}, ${fmtLon(e.lon)} · ±${e.error_m.toFixed(1)} m · conf ${e.confidence.toFixed(2)}</div>
-        <div class="l3" style="padding-right:${e.acked ? 92 : 52}px">${esc(l3)}</div>
-        ${e.acked ? `<span class="acked">ACK ${istHMS(e.ack_ms)}</span>` : `<button class="ack" data-id="${e.event_id}">ACK</button>`}
-      </div>`;
-    }).join('');
-    const un = ev.filter((e) => !e.acked), red = un.filter((e) => e.triage === 'RED').length;
-    $('alSum').innerHTML = (red ? `<span class="stat r">${red} RED</span>` : '') + `<span class="stat n">${un.length} UNACK</span>`;
+    const list = $('alertList'), persons = S.events.filter((e) => e.type === 'person');
+    const now = performance.now(), nowMs = SRC.nowMs();
+    const rank = { RED: 0, YELLOW: 1, GREEN: 2 };
+    const ago = (ms) => { const s = Math.max(0, (nowMs - ms) / 1000); return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + ' min ago' : istHMS(ms); };
+    const what = (e) => e.sources.includes('uwb') ? 'Breathing under the rubble – not visible from the air'
+      : e.triage === 'YELLOW' ? 'Lying still, body heat present – needs help soon'
+      : e.triage === 'GREEN' ? 'Moving and waving – stable' : (e.note || 'Person');
+    const chip = { RED: 'URGENT', YELLOW: 'NEEDS HELP SOON', GREEN: 'STABLE' };
+    if (!persons.length) list.innerHTML = '<div class="al-empty">No survivors found yet.<br>The drone reports here as soon as it sees someone.</div>';
+    else {
+      const route = MAP.route;
+      list.innerHTML = persons.slice().sort((a, b) => (a.acked - b.acked) || (rank[a.triage] - rank[b.triage]) || (b.ts_ms - a.ts_ms)).map((e) => {
+        const c = e.triage[0];
+        const flash = !e._flashed && !e.acked && c !== 'G' && now - e._new < 1500 ? (c === 'R' ? ' flash' : ' flashA') : '';
+        e._flashed = true;
+        const rt = route && route.target === e.event_id ? ' · route ' + Math.round(route.len) + ' m' : '';
+        const near = (e.nearby_hazards || []).filter((n) => n.dist_m < 40)[0];
+        return `<div class="sv ${c}${e.acked ? ' isack' : ''}${S.selected === e.event_id ? ' sel' : ''}${flash}" data-id="${e.event_id}">
+          <div class="sv-h"><span class="sv-id">${e.label}</span><span class="chip ${c}">${chip[e.triage] || e.triage}</span><span class="sv-t">${ago(e.ts_ms)}</span></div>
+          <div class="sv-what">${esc(what(e))}</div>
+          <div class="sv-meta">±${e.error_m.toFixed(1)} m · seen by ${e.sources.join('+').replace('uwb', 'rover radar')} · alert via ${e.via || '—'}${rt}${near ? ' · ' + near.type + ' ' + near.dist_m + ' m away' : ''}</div>
+          <div class="sv-act">${e.acked ? `<span class="acked">✓ Acknowledged ${istHMS(e.ack_ms)}</span>` : `<button class="ack" data-id="${e.event_id}">Acknowledge</button>`}<span class="sv-meta" style="margin:0 0 0 auto">${fmtLat(e.lat)}, ${fmtLon(e.lon)}</span></div>
+        </div>`;
+      }).join('');
+    }
+    const red = persons.filter((e) => e.triage === 'RED' && !e.acked).length, un = persons.filter((e) => !e.acked).length;
+    $('alSum').innerHTML = (red ? `<span class="stat r">${red} URGENT</span> ` : '') + (un ? `<span class="stat n">${un} to acknowledge</span>` : persons.length ? '<span class="stat g">all acknowledged</span>' : '');
+    const hcol = { fire: 'var(--red)', debris: 'var(--amber)', flood: 'var(--blue)', powerline: 'var(--amber)' };
+    const hname = (h) => h.type === 'fire' ? 'Fire · keep ' + (h.radius_m + 4) + ' m away' : h.type === 'debris' ? 'Debris · road blocked' : h.type === 'flood' ? 'Flood water' : h.type === 'powerline' ? 'Power line ' + (h.note || '') : h.type;
+    $('hazList').innerHTML = S.hazards.length ? S.hazards.map((h) => `<div class="hz"><i style="background:${hcol[h.type] || 'var(--grey)'}"></i><span class="mono">${h.hazard_id}</span>${esc(hname(h))}<span class="d">${h.source === 'offline_map' ? 'from map' : 'seen by drone'}</span></div>`).join('') : '<div class="hz" style="color:var(--tx3)">None reported</div>';
+    $('hazSum').textContent = S.hazards.length ? S.hazards.length + ' known' : '';
+    this._alertsAt = performance.now();
     S.dirty.events = false; MAP.renderPins();
   },
   renderLog() {
-    const box = $('logBox'), n = Math.floor((box.clientHeight - 8) / 15.5), L = S.log.slice(-n);
+    const box = $('logBox'), n = Math.max(6, Math.floor((box.clientHeight - 8) / 15.5) || 9), L = S.log.slice(-n);
     box.innerHTML = L.map((l) => `<div class="lg ${l.level === 'warn' ? 'w' : l.level === 'error' ? 'e' : l.level === 'ok' ? 'ok' : ''}"><span class="ts">${istHMS(l.ts_ms)}</span> <span class="tg">[${esc(l.src)}]</span> <span class="m">${esc(l.msg)}</span></div>`).join('');
-    $('logSub').textContent = 'mission.db · ' + S.log.length + ' entries';
+    $('logSub').textContent = String(S.log.length);
   },
   renderRover() {
     const r = S.rover, u = (s) => `<span class="u">${s}</span>`;
@@ -2208,7 +2426,15 @@ const UI = {
     else txt = cycled ? 'Rover docked · last scan stored' : 'Radar idle · rover docked';
     const h = (hit ? '<svg width="12" height="12" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.5" fill="#C62828"/></svg>' : '') + txt;
     if (res._v !== h) { res._v = h; res.innerHTML = h; res.className = 'rv-res' + (hit ? ' hit' : ''); }
-    this.drawWave(); this.drawSpec();
+    const st = $('rvTabState'), stTxt = r.radar.detected ? 'breathing found' : ({ DOCKED: cycled ? 'docked' : 'docked', LOWERING: 'lowering', 'ON GROUND': 'driving', SCANNING: 'scanning', RETRIEVING: 'returning' }[r.state] || r.state.toLowerCase());
+    if (st.textContent !== stTxt) st.textContent = stTxt;
+    st.className = 'tabst' + (r.radar.detected ? ' hit' : r.state !== 'DOCKED' ? ' live' : '');
+    const manual = performance.now() - (this.tabManual || 0) < 20000;
+    if (!manual) {
+      if (r.state !== 'DOCKED' && this.tab !== 'rv') { this.autoTab = this.tab; this.showTab('rv'); }
+      else if (r.state === 'DOCKED' && this.tab === 'rv' && this.autoTab) { this.showTab(this.autoTab); this.autoTab = null; }
+    }
+    if (this.tab === 'rv') { this.drawWave(); this.drawSpec(); }
   },
   sizeCanvas(cv) { const p = cv.parentElement, w = p.clientWidth * 2, h = p.clientHeight * 2; if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } return [w, h]; },
   drawWave() {
