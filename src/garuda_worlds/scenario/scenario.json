@@ -1,0 +1,30 @@
+{
+  "_comment": "GARUDA disaster scenario. Single source of truth for the Gazebo world (make_world.py), the site basemap (make_site.js) and the mission back end. Positions are metres east (x) / north (y) of the site origin.",
+  "origin": { "lat": 26.85020, "lon": 80.94470, "amsl": 121.8 },
+  "mission": {
+    "id": "M-07",
+    "name": "Flood SAR – Sector 3",
+    "alt_m": 20.0,
+    "line_overlap": 0.30,
+    "thermal_hfov_deg": 57.0,
+    "speed_mps": 5.0,
+    "investigate_alt_m": 15.0,
+    "rover_hover_alt_m": 8.0
+  },
+  "launch": [-14.0, 12.0],
+  "entry": [268.0, -4.0],
+  "polygon": [[38.0, 28.0], [112.0, 24.0], [142.0, 106.0], [10.0, 102.0]],
+  "fire": { "pos": [54.0, 26.0], "radius_m": 12.0, "temp_k": 600 },
+  "persons": [
+    { "id": "S-01", "pos": [96.0, 47.0], "pose": "lying", "moving": false, "temp_k": 306 },
+    { "id": "S-03", "pos": [124.0, 78.0], "pose": "waving", "moving": true, "temp_k": 306 }
+  ],
+  "gaps": [
+    { "id": "GAP-1", "pos": [62.8, 89.5], "victim": { "id": "S-02", "pos": [64.0, 86.6], "breath_bpm": 16, "chest_mm": 4, "wall_cm": 10 } }
+  ],
+  "debris": [[37.0, 64.0], [52.0, 64.0]],
+  "tree": { "pos": [100.0, 80.6], "r_m": 4.0, "h_m": 22.0 },
+  "powerline": [[150.0, -70.0], [166.0, 70.0], [178.0, 222.0]],
+  "comms": { "wifi_drill_start_s": 100, "wifi_drill_duration_s": 100 },
+  "heat": { "ground_c_start": 31.2, "ground_c_rise": 3.0, "rise_start_s": 60, "rise_duration_s": 80 }
+}
