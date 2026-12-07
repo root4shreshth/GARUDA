@@ -67,11 +67,19 @@ if [ "$HEADLESS_GUI" = 0 ]; then
   (
     set +u; export GZ_IP=127.0.0.1; . "$PX4_DIR/build/px4_sitl_default/rootfs/gz_env.sh"
     for i in $(seq 1 120); do gz model --list 2>/dev/null | grep -q "garuda_0" && break; sleep 2; done
-    gz sim -g --render-engine-gui "$GZ_GUI_ENGINE" > /tmp/gz_gui.log 2>&1 &
+    # default Gazebo layout + docked panels with the drone's forward and downward cameras
+    GUI_ARGS=()
+    DEFAULT_GUI=$(ls /opt/ros/jazzy/opt/gz_sim_vendor/share/gz/gz-sim8/gui/gui.config /usr/share/gz/gz-sim8/gui/gui.config 2>/dev/null | head -1)
+    if [ -n "$DEFAULT_GUI" ]; then
+      cat "$DEFAULT_GUI" "$WS/src/garuda_worlds/gui/drone_views.config" > /tmp/garuda_gui.config
+      GUI_ARGS=(--gui-config /tmp/garuda_gui.config)
+    fi
+    gz sim -g --render-engine-gui "$GZ_GUI_ENGINE" "${GUI_ARGS[@]}" > /tmp/gz_gui.log 2>&1 &
     GUI_PID=$!
     for i in $(seq 1 60); do gz service -l 2>/dev/null | grep -q '^/gui/follow$' && break; sleep 2; done
+    # close chase camera: 2.5 m behind, 1.2 m above the drone (change with FOLLOW_OFFSET="x: -8, y: 0, z: 4")
     gz service -s /gui/follow --reqtype gz.msgs.StringMsg --reptype gz.msgs.Boolean --timeout 5000 --req 'data: "garuda_0"' > /dev/null
-    gz service -s /gui/follow/offset --reqtype gz.msgs.Vector3d --reptype gz.msgs.Boolean --timeout 5000 --req 'x: -12.0, y: -12.0, z: 9.0' > /dev/null
+    gz service -s /gui/follow/offset --reqtype gz.msgs.Vector3d --reptype gz.msgs.Boolean --timeout 5000 --req "${FOLLOW_OFFSET:-x: -2.5, y: 0.0, z: 1.2}" > /dev/null
     wait $GUI_PID
   ) &
   echo "Gazebo window opening (renderer ${GZ_GUI_ENGINE:-ogre}, log /tmp/gz_gui.log)"
@@ -83,7 +91,8 @@ if [ "$WITH_QGC" = 1 ] && [ -x "$QGC" ]; then
 fi
 
 echo "Starting ground back end on http://localhost:$PORT ... log: /tmp/garuda_backend.log"
-PYTHONPATH="$WS/src/garuda_dashboard:$WS/src/garuda_mission${PYTHONPATH:+:$PYTHONPATH}" \
+# GZ_IP matches the Gazebo window so the back end can subscribe to the drone camera topics
+GZ_IP=127.0.0.1 PYTHONPATH="$WS/src/garuda_dashboard:$WS/src/garuda_mission${PYTHONPATH:+:$PYTHONPATH}" \
   python3 -m garuda_dashboard --port "$PORT" --rover-speed "$ROVER_SPEED" > /tmp/garuda_backend.log 2>&1 &
 BACKEND_PID=$!
 for i in $(seq 1 30); do curl -s "http://localhost:$PORT/missions" > /dev/null && break; sleep 1; done
