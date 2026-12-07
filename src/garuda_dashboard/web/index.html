@@ -552,7 +552,7 @@ table.tb{width:100%;border-collapse:collapse}
 
       <section class="panel" id="pCam">
         <div class="ph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="1.5" y="4" width="9.5" height="8" rx="1"/><path d="M11 7l3.5-2v6L11 9"/></svg><span class="t">Camera</span>
-          <div class="ctabs" id="camTabs"><button data-c="rgb" class="on">Colour</button><button data-c="th">Thermal</button></div>
+          <div class="ctabs" id="camTabs"><button data-c="rgb" class="on">Colour</button><button data-c="th">Thermal</button><button data-c="fpv">Pilot view</button></div>
           <span class="r mono" id="camSrc">Vision Pi · Hailo-8</span><button class="tbtn" id="btnCamSrc" style="margin-left:6px"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2 4.5h12M2 8h12M2 11.5h12"/><circle cx="5" cy="4.5" r="1.3" fill="#fff"/><circle cx="10.5" cy="8" r="1.3" fill="#fff"/><circle cx="7" cy="11.5" r="1.3" fill="#fff"/></svg>Source</button></div>
         <div id="srcPop">
           <div class="sp-h">VIDEO SOURCES</div>
@@ -584,6 +584,10 @@ table.tb{width:100%;border-collapse:collapse}
             </div>
           </div>
           <div class="feedfoot"><span class="mono" id="thInfo">160×120 · 8.7 Hz · ironbow</span><span class="mono" id="thFrm">F 000000</span></div>
+        </div>
+        <div class="camview" id="cv-fpv">
+          <div class="feed"><canvas id="cvFPV" width="848" height="477"></canvas></div>
+          <div class="feedfoot"><span class="mono" id="fpvInfo">forward · OAK-D Lite colour · 15° down</span><span class="mono" id="fpvFrm">F 000000</span></div>
         </div>
       </section>
     </div>
@@ -702,6 +706,7 @@ table.tb{width:100%;border-collapse:collapse}
    type 'obstacles'  { sectors:[72 × metres, index 0 = nose, clockwise 5°], max_m }
    type 'detections' { cam:'rgb'|'thermal', w, h, boxes:[{x,y,w,h,cls,conf}] }   (pixel coords of source frame)
    type 'thermal'    { min_c, max_c, spot_c, bg_c }                          (optional, live frame stats)
+   type 'video'      { streams: { rgb|thermal|fpv: '/video/<name>.mjpg' } }  (camera streams served by the back end)
    type 'event'      guide §12.4 schema: { event_id, type, time_utc, lat, lon, error_m, confidence, sources,
                        triage:'RED|YELLOW|GREEN', nearby_hazards:[{type,dist_m}], snapshot, thermal, mission_id }
                        + optional { label:'S-01'|'H-03', hazard_id, via:'LoRa|SiK|Wi-Fi', snap:'queued|synced', note }
@@ -837,6 +842,7 @@ function ingest(msg) {
     case 'obstacles': S.obstacles = d; break;
     case 'detections': S.det[d.cam] = d; break;
     case 'thermal': S.thermalStats = d; break;
+    case 'video': FEED.auto(d.streams); break;
     case 'event': {
       const i = S.events.findIndex((e) => e.event_id === d.event_id);
       const ll = d.lat != null ? GEO.xy(d.lat, d.lon) : null;
@@ -1800,7 +1806,8 @@ const IRONBOW = (() => {
 const CAM = {
   ortho: null, k: 8, T0: null, K: null, rgbCtx: null, thCtx: null, thImg: null, thBuf: null, noise: null, frm: 0, thFrm: 0, lastRGB: 0, lastTH: 0, fpn: null, live: false,
   init() {
-    this.rgbCtx = $('cvRGB').getContext('2d'); this.thCtx = $('cvTH').getContext('2d');
+    this.rgbCtx = $('cvRGB').getContext('2d'); this.thCtx = $('cvTH').getContext('2d'); this.fpvCtx = $('cvFPV').getContext('2d');
+    this.view = 'rgb'; this.fpvFrm = 0; this.lastFPV = 0;
     const off = document.createElement('canvas'); off.width = 160; off.height = 120; this.thOff = off; this.thOffCtx = off.getContext('2d'); this.thImg = this.thOffCtx.createImageData(160, 120);
     this.thBuf = new Float32Array(160 * 120); this.fpn = new Float32Array(160).map(() => (Math.random() - 0.5) * 0.18);
     const n = document.createElement('canvas'); n.width = n.height = 256; const ng = n.getContext('2d'), nd = ng.createImageData(256, 256);
@@ -1913,6 +1920,7 @@ const CAM = {
   frame(now) {
     if (now - this.lastRGB >= 33) { this.lastRGB = now; this.drawRGB(now); }
     if (now - this.lastTH >= 115) { this.lastTH = now; this.drawTH(now); }
+    if (this.view === 'fpv' && now - this.lastFPV >= 33) { this.lastFPV = now; this.drawFPV(); }
   },
   pose() { const d = S.drone; return { x: d.x, y: d.y, h: Math.max(2.5, d.alt_agl), hd: d.hdg * DEG }; },
   sceneDynamic(g, t, ppm) {
@@ -2001,12 +2009,23 @@ const CAM = {
     this.drawBoxes(g, 'thermal', W, H, 2);
     this.hud(g, W, H, 'th');
   },
+  drawFPV() {
+    const g = this.fpvCtx, W = 848, H = 477;
+    this.fpvFrm++;
+    if (FEED.slots.fpv.kind !== 'sim') { this.drawReal(g, W, H, 'fpv'); return; }
+    g.fillStyle = '#1B1D20'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#8A929C'; g.font = '500 19px IBM Plex Sans, sans-serif'; g.textAlign = 'center';
+    g.fillText('The pilot view comes from the simulator\'s forward camera.', W / 2, H / 2 - 12);
+    g.fillText('Start it with mission.sh and open this page from http://localhost:8000', W / 2, H / 2 + 18);
+    g.textAlign = 'left';
+  },
   /* ---------- real camera / stream drawn into the same canvas, overlays kept ---------- */
   drawReal(g, W, H, slot) {
     const f = FEED.slots[slot], el = f.el;
     g.fillStyle = '#1B1D20'; g.fillRect(0, 0, W, H);
     const msg = (t) => { g.fillStyle = '#8A929C'; g.font = '500 20px IBM Plex Mono, monospace'; g.textAlign = 'center'; g.fillText(t, W / 2, H / 2); g.textAlign = 'left'; };
-    if (!FEED.ready(slot)) { msg(f.error ? 'NO SIGNAL · ' + f.error : 'CONNECTING · ' + (f.label || '')); this.hud(g, W, H, slot === 'rgb' ? 'rgb' : 'th'); return; }
+    const hudKind = slot === 'rgb' ? 'rgb' : slot === 'fpv' ? 'fpv' : 'th';
+    if (!FEED.ready(slot)) { msg(f.error ? 'NO SIGNAL · ' + f.error : 'CONNECTING · ' + (f.label || '')); this.hud(g, W, H, hudKind); return; }
     const iw = el.videoWidth || el.naturalWidth, ih = el.videoHeight || el.naturalHeight;
     if (slot === 'thermal') {
       // grayscale sources (PureThermal / Lepton Y8) are false-coloured with ironbow; colour sources are shown as-is
@@ -2023,14 +2042,15 @@ const CAM = {
         }
       } catch (e) { /* cross-origin stream without CORS: pixels unreadable, draw as-is */ }
       if (!done) { const s = Math.max(W / iw, H / ih); g.drawImage(el, (W - iw * s) / 2, (H - ih * s) / 2, iw * s, ih * s); }
-      $('thMax').textContent = '—'; $('thMid').textContent = 'uncal.'; $('thMin').textContent = '—';
-      ['thSpot', 'thHot', 'thBg'].forEach((id) => ($(id).textContent = '—'));
+      const ts = S.thermalStats;
+      if (ts) { this.thRange = [ts.min_c, ts.max_c]; this.thStats(ts.min_c, ts.max_c, ts.spot_c, ts.bg_c); }
+      else { $('thMax').textContent = '—'; $('thMid').textContent = 'uncal.'; $('thMin').textContent = '—'; ['thSpot', 'thHot', 'thBg'].forEach((id) => ($(id).textContent = '—')); }
     } else {
       const s = Math.max(W / iw, H / ih); g.drawImage(el, (W - iw * s) / 2, (H - ih * s) / 2, iw * s, ih * s);
     }
-    if (SRC instanceof LiveSource) this.drawBoxes(g, slot, W, H, 2); // simulated boxes would not match real video
-    this.hud(g, W, H, slot === 'rgb' ? 'rgb' : 'th');
-    const info = $(slot === 'rgb' ? 'rgbInfo' : 'thInfo'), txt = iw + '×' + ih + ' · ' + (f.kind === 'device' ? 'USB camera' : 'network stream');
+    if (SRC instanceof LiveSource && slot !== 'fpv') this.drawBoxes(g, slot, W, H, 2); // simulated boxes would not match a camera on this PC
+    this.hud(g, W, H, hudKind);
+    const info = $(slot === 'rgb' ? 'rgbInfo' : slot === 'fpv' ? 'fpvInfo' : 'thInfo'), txt = iw + '×' + ih + ' · ' + (f.kind === 'device' ? 'USB camera' : f.auto ? 'Gazebo camera' : 'network stream');
     if (info.textContent !== txt) info.textContent = txt;
   },
   thStats(mn, mx, spot, bg) {
@@ -2073,6 +2093,11 @@ const CAM = {
       box(W - 8, H - 32, fmtLat(d.lat) + ' ' + fmtLon(d.lon), 'r');
       g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 2; g.beginPath(); g.moveTo(W / 2 - 16, H / 2); g.lineTo(W / 2 - 6, H / 2); g.moveTo(W / 2 + 6, H / 2); g.lineTo(W / 2 + 16, H / 2); g.moveTo(W / 2, H / 2 - 16); g.lineTo(W / 2, H / 2 - 6); g.moveTo(W / 2, H / 2 + 6); g.lineTo(W / 2, H / 2 + 16); g.stroke();
       $('rgbFrm').textContent = 'F ' + pad(this.frm, 6);
+    } else if (kind === 'fpv') {
+      box(8, 8, 'FORWARD  ALT ' + d.alt_agl.toFixed(1) + ' m  HDG ' + pad(Math.round(d.hdg) % 360, 3) + '°  GS ' + d.gs.toFixed(1) + ' m/s');
+      box(8, H - 32, istHMS(now) + '.' + ms + ' IST');
+      box(W - 8, 8, 'F ' + pad(this.fpvFrm, 6), 'r');
+      $('fpvFrm').textContent = 'F ' + pad(this.fpvFrm, 6);
     } else {
       box(8, 8, S.fusion.mode === 'rgb_led' ? 'AGC · w_th 0.2 · crossover' : 'AGC · w_th 0.5');
       box(8, H - 32, istHMS(now) + '.' + ms);
@@ -2086,7 +2111,16 @@ const CAM = {
    VIDEO SOURCES  — sim | camera on this PC (getUserMedia / UVC) | network stream (MJPEG, mp4, webm)
    ===================================================================================== */
 const FEED = {
-  slots: { rgb: { kind: 'sim' }, thermal: { kind: 'sim' } },
+  slots: { rgb: { kind: 'sim' }, thermal: { kind: 'sim' }, fpv: { kind: 'sim' } },
+  /* the back end announces the simulator's camera streams; use them unless the operator picked a camera */
+  auto(streams) {
+    for (const [name, path] of Object.entries(streams || {})) {
+      const slot = name === 'thermal' ? 'thermal' : name === 'fpv' ? 'fpv' : name === 'rgb' ? 'rgb' : null;
+      if (!slot) continue;
+      const cur = this.slots[slot], url = location.origin + path;
+      if ((cur.kind === 'sim' || cur.auto) && !(cur.kind === 'url' && cur.url === url && !cur.error)) this.set(slot, { kind: 'url', url, auto: true, label: 'Gazebo ' + name + ' camera' }, true);
+    }
+  },
   devices: [],
   init() {
     $('btnCamSrc').onclick = () => ($('srcPop').classList.contains('show') ? $('srcPop').classList.remove('show') : this.open());
@@ -2150,11 +2184,11 @@ const FEED = {
     const prev = this.slots[slot];
     if (!quiet && this.same(prev, cfg) && !prev.error) return;
     this.stop(slot);
-    const f = { kind: cfg.kind, deviceId: cfg.deviceId, url: cfg.url, label: cfg.label || '' };
+    const f = { kind: cfg.kind, deviceId: cfg.deviceId, url: cfg.url, label: cfg.label || '', auto: !!cfg.auto };
     this.slots[slot] = f; this.labels();
-    const name = slot === 'rgb' ? 'RGB' : 'Thermal';
+    const name = slot === 'rgb' ? 'RGB' : slot === 'fpv' ? 'Pilot view' : 'Thermal';
     const log = (m, lv) => ingest({ type: 'log', data: { ts_ms: SRC.nowMs(), src: 'CAM', msg: m, level: lv || 'info' } });
-    if (cfg.kind === 'sim') { $(slot === 'rgb' ? 'rgbInfo' : 'thInfo').textContent = slot === 'rgb' ? '1280×720 · 30 fps' : '160×120 · 8.7 Hz · ironbow'; this.save(); if (!quiet) log(name + ' feed: simulated'); return; }
+    if (cfg.kind === 'sim') { if (slot !== 'fpv') { $(slot === 'rgb' ? 'rgbInfo' : 'thInfo').textContent = slot === 'rgb' ? '1280×720 · 30 fps' : '160×120 · 8.7 Hz · ironbow'; this.save(); } if (!quiet) log(name + ' feed: simulated'); return; }
     try {
       if (cfg.kind === 'device') {
         const want = slot === 'rgb' ? { width: { ideal: 1280 }, height: { ideal: 720 } } : {};
@@ -2169,9 +2203,9 @@ const FEED = {
         if (isVid) { el.muted = true; el.loop = true; el.playsInline = true; el.autoplay = true; }
         el.onerror = () => { f.error = 'stream unreachable'; log(name + ' stream unreachable: ' + cfg.url, 'error'); };
         el.src = cfg.url; $('camHost').appendChild(el); if (isVid) el.play().catch(() => { });
-        f.el = el; f.label = cfg.url.replace(/^https?:\/\//, '');
+        f.el = el; f.label = cfg.label || cfg.url.replace(/^https?:\/\//, '');
       }
-      this.labels(); this.save();
+      this.labels(); if (!cfg.auto) this.save();
       log(name + ' feed: ' + f.label, 'ok');
     } catch (e) {
       f.error = e.name === 'NotAllowedError' ? 'permission blocked' : e.name === 'NotReadableError' ? 'camera busy in another app' : (e.name === 'OverconstrainedError' || e.name === 'NotFoundError') ? 'camera not found' : e.message;
@@ -2182,7 +2216,7 @@ const FEED = {
   labels() {
     const r = this.slots.rgb, t = this.slots.thermal;
     const short = (f) => (f.kind === 'sim' ? 'sim' : (f.label || (f.kind === 'url' ? 'stream' : 'USB')).replace(/\s*\(.*\)$/, '').slice(0, 20));
-    $('camSrc').textContent = r.kind === 'sim' && t.kind === 'sim' ? 'Vision Pi · Hailo-8' : 'RGB ' + short(r) + ' · TH ' + short(t);
+    $('camSrc').textContent = r.kind === 'sim' && t.kind === 'sim' ? 'Vision Pi · Hailo-8' : r.auto && t.auto ? 'Gazebo cameras' : 'RGB ' + short(r) + ' · TH ' + short(t);
   },
   save() { try { const c = (f) => (f.kind === 'sim' ? { kind: 'sim' } : f.kind === 'url' ? { kind: 'url', url: f.url } : { kind: 'device', deviceId: f.deviceId, label: f.label }); localStorage.setItem('garuda.feeds', JSON.stringify({ rgb: c(this.slots.rgb), thermal: c(this.slots.thermal) })); } catch (e) { } }
 };
@@ -2208,7 +2242,8 @@ const UI = {
     document.querySelectorAll('#btabs button').forEach((b) => b.onclick = () => { this.tabManual = performance.now(); this.showTab(b.dataset.t); });
     document.querySelectorAll('#camTabs button').forEach((b) => b.onclick = () => {
       document.querySelectorAll('#camTabs button').forEach((x) => x.classList.toggle('on', x === b));
-      $('cv-rgb').classList.toggle('on', b.dataset.c === 'rgb'); $('cv-th').classList.toggle('on', b.dataset.c === 'th');
+      ['rgb', 'th', 'fpv'].forEach((c) => $('cv-' + c).classList.toggle('on', b.dataset.c === c));
+      CAM.view = b.dataset.c;
     });
     $('btnLayers').onclick = () => { $('layers').classList.toggle('show'); $('btnLayers').classList.toggle('on'); };
     $('repClose').onclick = () => $('report').classList.remove('show');
