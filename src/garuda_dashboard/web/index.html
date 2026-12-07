@@ -1,0 +1,2378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GARUDA Command Center</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<!--
+  GARUDA Command Center – ground control station UI prototype.
+
+  DATA FLOW
+  Every panel renders from one state object (S). State changes only through ingest(msg).
+  Two interchangeable sources feed ingest():
+    • SimSource  – scripted 3-minute demo mission (default)
+    • LiveSource – WebSocket to the FastAPI back end on the ground laptop (/live)
+  Open with  ?live=ws://192.168.10.50:8000/live  to use the live source.
+  Video:     Source button in Camera Feeds (USB camera on this PC, or a network stream), or
+             ?rgb=http://<host>/rgb.mjpg  &thermal=http://<host>/thermal.mjpg   (last choice is remembered)
+  Message contract: see the "DATA CONTRACT" block at the top of the script.
+
+  DEMO KEYS: SPACE start mission · R reset · P pause
+  Test params: ?speed=4 (time scale) · ?seek=110 (jump to mission second)
+-->
+<style>
+:root{
+  --bg:#F4F5F7; --panel:#FFFFFF; --line:#D9DCE1; --line2:#E6E8EC; --head:#F7F8FA;
+  --tx:#1B1F24; --tx2:#4D5560; --tx3:#7A828D; --tx4:#A3AAB3;
+  --red:#C62828; --red-bg:#FBEAEA; --amber:#E08A00; --amber-bg:#FDF3E1; --green:#2E7D32; --green-bg:#E8F3E9;
+  --blue:#1565C0; --blue-bg:#E7F0FA; --grey:#8A929C; --grey-bg:#EEF0F2;
+  --sans:"IBM Plex Sans", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+  --mono:"IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, "Courier New", monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-family:var(--sans);font-size:12px;-webkit-font-smoothing:antialiased}
+body{position:relative}
+button{font-family:var(--sans);cursor:pointer}
+.mono,.num{font-family:var(--mono);font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1,"zero" 0}
+#stage{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0}
+#app{width:1920px;height:1080px;display:grid;grid-template-rows:40px 1fr 18px;background:var(--bg)}
+
+/* ---------- top bar ---------- */
+#top{display:flex;align-items:center;gap:0;background:#fff;border-bottom:1px solid var(--line);padding:0 10px 0 14px;height:40px;white-space:nowrap}
+.wordmark{font-weight:700;font-size:14px;letter-spacing:.14em;color:#111;padding-right:14px}
+.tb-sep{width:1px;height:22px;background:var(--line);margin:0 12px}
+.tb-item{display:flex;align-items:baseline;gap:6px}
+.tb-lbl{font-size:10px;font-weight:500;letter-spacing:.07em;color:var(--tx3);text-transform:uppercase}
+.tb-val{font-size:13px;color:var(--tx)}
+.tb-val.mono{font-size:13px}
+#tbMission b{font-family:var(--mono);font-weight:600}
+.pills{display:flex;gap:6px}
+.pill{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border:1px solid var(--line);border-radius:3px;font-size:11px;font-weight:500;letter-spacing:.02em;color:var(--tx2);background:#fff}
+.pill .dot{width:7px;height:7px;border-radius:50%;background:var(--green);flex:none}
+.pill .mono{font-size:11px;color:var(--tx)}
+.pill.off{border-color:#E5B4B4;background:var(--red-bg);color:var(--red)}
+.pill.off .dot{background:var(--red)}
+.pill.off .mono{color:var(--red);font-weight:600}
+.pill.warn .dot{background:var(--amber)}
+.spacer{flex:1}
+.tb-op{font-size:12px;color:var(--tx2);margin-right:12px}
+.tb-op b{color:var(--tx);font-weight:600}
+.btn{height:26px;padding:0 12px;border:1px solid #C3C8CF;border-radius:3px;background:#fff;color:var(--tx);font-size:12px;font-weight:500;display:inline-flex;align-items:center;gap:6px;margin-left:6px}
+.btn:hover{background:#F2F4F6}
+.btn svg{width:14px;height:14px}
+.btn-rtl{background:var(--red);border-color:var(--red);color:#fff;font-weight:600;letter-spacing:.06em;min-width:58px;justify-content:center}
+.btn-rtl:hover{background:#B02323}
+.btn-abort{border-color:var(--red);color:var(--red);font-weight:600;letter-spacing:.06em}
+.btn-abort:hover{background:var(--red-bg)}
+
+/* ---------- main grid ---------- */
+#main{display:grid;grid-template-columns:300px 1fr 380px;grid-template-rows:1fr 180px;gap:6px;padding:6px;min-height:0}
+#colL,#colR{display:flex;flex-direction:column;gap:6px;min-height:0}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:3px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.ph{height:28px;flex:none;display:flex;align-items:center;gap:7px;padding:0 10px;border-bottom:1px solid var(--line2);background:var(--head)}
+.ph .t{font-size:14px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:#2A2F36}
+.ph svg{width:14px;height:14px;color:var(--tx3);flex:none}
+.ph .r{margin-left:auto;font-size:11px;color:var(--tx3)}
+.pb{padding:8px 10px}
+.lbl{font-size:10px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--tx3);line-height:12px}
+.val{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:13px;color:var(--tx);line-height:17px;white-space:nowrap}
+.val .u{color:var(--tx3);font-size:11px;margin-left:2px}
+.val.big{font-size:17px;line-height:21px;font-weight:500}
+.kv{display:grid;grid-template-columns:repeat(6,1fr);border-top:1px solid var(--line2)}
+.kv>div{padding:4px 10px 4px;border-bottom:1px solid var(--line2);border-right:1px solid var(--line2);grid-column:span 2}
+.kv>div.w{grid-column:span 3}
+.kv>div:nth-child(2),.kv>div:nth-child(5),.kv>div:nth-child(8){border-right:0}
+.kv>div:nth-last-child(-n+3){border-bottom:0}
+.stat{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;letter-spacing:.05em;padding:0 6px;height:18px;border-radius:2px;border:1px solid}
+.stat.g{color:var(--green);border-color:#B7D4B9;background:var(--green-bg)}
+.stat.a{color:#A86400;border-color:#EBCB93;background:var(--amber-bg)}
+.stat.r{color:var(--red);border-color:#E5B4B4;background:var(--red-bg)}
+.stat.b{color:var(--blue);border-color:#B3CBE8;background:var(--blue-bg)}
+.stat.n{color:var(--tx2);border-color:var(--line);background:var(--grey-bg)}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;flex:none}
+.dot.g{background:var(--green)} .dot.a{background:var(--amber)} .dot.r{background:var(--red)} .dot.n{background:#B5BBC3} .dot.b{background:var(--blue)}
+
+/* drone status */
+.modebar{display:grid;grid-template-columns:.95fr 1.15fr 1.25fr .65fr;margin:7px 10px 6px;border:1px solid #C9CED5;border-radius:3px;overflow:hidden}
+.modebar div{height:24px;display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:600;letter-spacing:.05em;color:var(--tx3);border-right:1px solid #C9CED5;background:#fff}
+.modebar div:last-child{border-right:0}
+.modebar div.on{background:var(--blue);color:#fff}
+.modebar div.on.rtl{background:var(--red)}
+.armrow{display:flex;align-items:center;gap:6px;padding:0 10px 7px}
+.armrow .sub{font-size:11px;color:var(--tx3);margin-left:auto}
+.armrow .sub .mono{color:var(--tx2)}
+
+/* battery */
+.bat-top{display:flex;align-items:flex-end;gap:14px;padding:5px 10px 5px}
+.bar{height:6px;background:#E9ECEF;border-radius:1px;margin:0 10px;position:relative;overflow:hidden}
+.bar i{position:absolute;left:0;top:0;bottom:0;background:var(--green)}
+.bar b{position:absolute;top:0;bottom:0;width:1px;background:#8A929C}
+.bat-foot{display:flex;justify-content:space-between;padding:4px 10px 5px;font-size:11px;color:var(--tx3)}
+.bat-foot .mono{color:var(--tx2)}
+
+/* compute table */
+table.tb{width:100%;border-collapse:collapse}
+.tb th{font-size:10px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--tx3);text-align:left;padding:4px 10px 3px;border-bottom:1px solid var(--line2)}
+.tb th.n,.tb td.n{text-align:right}
+.tb td{font-size:12px;padding:2px 10px;border-bottom:1px solid var(--line2);white-space:nowrap}
+.tb tr:last-child td{border-bottom:0}
+.tb td.mono{font-size:12px}
+.tb td .h{font-size:10.5px;color:var(--tx3);font-family:var(--mono)}
+
+/* sensors */
+.sens{display:grid;grid-template-columns:1fr 1fr}
+.sens div{display:flex;align-items:center;gap:6px;padding:3px 10px;white-space:nowrap;border-bottom:1px solid var(--line2);font-size:12px}
+.sens div:nth-child(odd){border-right:1px solid var(--line2)}
+.sens div:nth-last-child(-n+2){border-bottom:0}
+.sens .mono{margin-left:auto;font-size:11px;color:var(--tx3)}
+
+/* thermal mode */
+.seg2{display:grid;grid-template-columns:1fr 1.5fr;margin:6px 10px 5px;border:1px solid #C9CED5;border-radius:3px;overflow:hidden}
+.seg2 div{height:22px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;color:var(--tx3);background:#fff}
+.seg2 div+div{border-left:1px solid #C9CED5}
+.seg2 div.on{background:#2A2F36;color:#fff}
+.seg2 div.on.warn{background:var(--amber);color:#fff}
+.trow{display:grid;grid-template-columns:1fr 1fr 1fr;padding:0 10px 6px;gap:4px}
+
+/* proximity */
+#proxWrap{display:flex;gap:10px;padding:4px 10px;flex:1;min-height:0;align-items:center}
+#cvProx{width:118px;height:118px;flex:none}
+.prox-r{display:grid;grid-template-columns:1fr 1fr;gap:6px 8px;flex:1;align-content:center}
+
+/* ---------- map ---------- */
+#mapPanel{position:relative}
+#mapWrap{position:relative;flex:1;min-height:0;overflow:hidden;background:#EDEFEA;cursor:crosshair}
+#map{position:absolute;inset:0;width:100%;height:100%;display:block;user-select:none}
+#map text{font-family:var(--sans)}
+#map .mono{font-family:var(--mono)}
+.mctl{position:absolute;background:#fff;border:1px solid #C3C8CF;border-radius:3px}
+#zoomCtl{left:10px;top:10px;display:flex;flex-direction:column}
+#zoomCtl button{width:28px;height:28px;border:0;background:#fff;display:flex;align-items:center;justify-content:center;color:var(--tx2)}
+#zoomCtl button+button{border-top:1px solid var(--line)}
+#zoomCtl button:hover{background:#F2F4F6}
+#zoomCtl svg{width:14px;height:14px}
+#north{left:10px;top:108px;width:30px;height:40px;display:flex;align-items:center;justify-content:center}
+#layers{right:10px;top:10px;padding:6px 10px 6px 8px;min-width:150px;width:182px}
+#layers .lbl{margin-bottom:4px}
+#layers label{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--tx);height:20px;cursor:pointer;user-select:none}
+#layers input{appearance:none;-webkit-appearance:none;width:12px;height:12px;border:1px solid #9AA2AC;border-radius:2px;margin:0;display:grid;place-content:center;background:#fff}
+#layers input:checked{background:var(--blue);border-color:var(--blue)}
+#layers input:checked::after{content:"";width:6px;height:3px;border-left:1.5px solid #fff;border-bottom:1.5px solid #fff;transform:rotate(-45deg) translate(0,-1px)}
+#layers .sw{margin-left:auto;width:14px;height:0;border-top:2px solid}
+#cov{right:10px;top:124px;padding:6px 10px;width:182px}
+#cov .val.big{font-size:20px;line-height:24px}
+#legend{left:10px;bottom:34px;padding:6px 10px;display:grid;grid-template-columns:auto auto;gap:3px 14px;font-size:11px;color:var(--tx2)}
+#legend span{display:flex;align-items:center;gap:6px}
+#mapFoot{position:absolute;left:0;right:0;bottom:0;height:24px;background:rgba(255,255,255,.94);border-top:1px solid var(--line);display:flex;align-items:center;gap:16px;padding:0 10px;font-size:11px;color:var(--tx3)}
+#mapFoot .mono{color:var(--tx);font-size:11.5px}
+#scalebar{display:flex;align-items:center;gap:6px}
+#scalebar i{display:block;height:6px;border:1.5px solid #333;border-top:0}
+.mhdr-tools{margin-left:auto;display:flex;gap:6px;align-items:center}
+.tbtn{height:20px;padding:0 7px;border:1px solid #C3C8CF;border-radius:2px;background:#fff;font-size:11px;color:var(--tx2);display:inline-flex;align-items:center;gap:5px}
+.tbtn.on{border-color:var(--blue);color:var(--blue);background:var(--blue-bg)}
+.tbtn svg{width:12px;height:12px}
+
+/* ---------- cameras ---------- */
+#pCam .feed{position:relative;background:#111;margin:0 0}
+.feedhdr{height:22px;display:flex;align-items:center;gap:8px;padding:0 8px;font-size:11px;font-weight:600;letter-spacing:.06em;color:var(--tx2);border-bottom:1px solid var(--line2);border-top:1px solid var(--line2);background:#fff}
+.feedhdr:first-child{border-top:0}
+.feedhdr .mono{font-weight:400;color:var(--tx3);letter-spacing:0}
+.feedhdr .rt{margin-left:auto;display:flex;gap:10px;align-items:center}
+.rec{display:inline-flex;align-items:center;gap:4px;color:var(--red);font-weight:600}
+.rec i{width:7px;height:7px;border-radius:50%;background:var(--red)}
+#cvRGB{display:block;width:378px;height:213px}
+.thermRow{display:flex;height:213px;background:#fff}
+#cvTH{display:block;width:284px;height:213px;background:#111}
+.thLeg{flex:1;display:flex;gap:6px;padding:6px 6px 6px 8px;border-left:1px solid var(--line2)}
+#cvTHScale{width:12px;height:100%;display:block;border:1px solid var(--line)}
+.thLeg .ticks{display:flex;flex-direction:column;justify-content:space-between;font-size:10.5px}
+.thLeg .ticks .mono{color:var(--tx)}
+.camimg{display:none}
+#pCam{position:relative}
+#pCam .ph .t{white-space:nowrap}
+#camSrc{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#camHost{position:fixed;left:-10px;top:-10px;width:2px;height:2px;overflow:hidden;opacity:0;pointer-events:none}
+#srcPop{position:absolute;right:6px;top:30px;z-index:20;width:366px;background:#fff;border:1px solid #B9BFC7;border-radius:3px;box-shadow:0 1px 2px rgba(0,0,0,.08);display:none}
+#srcPop.show{display:block}
+#srcPop .sp-h{height:28px;display:flex;align-items:center;padding:0 10px;border-bottom:1px solid var(--line2);background:var(--head);font-size:11px;font-weight:600;letter-spacing:.08em;color:var(--tx2)}
+#srcPop .sp-b{padding:8px 10px;display:grid;grid-template-columns:62px 1fr;gap:6px 8px;align-items:center}
+#srcPop .sp-b .lbl{line-height:24px}
+#srcPop select,#srcPop input{height:24px;border:1px solid #C3C8CF;border-radius:2px;font-family:var(--sans);font-size:12px;padding:0 6px;background:#fff;color:var(--tx);width:100%}
+#srcPop input{font-family:var(--mono);font-size:11.5px;grid-column:2}
+#srcPop .sp-note{grid-column:1/3;font-size:11px;line-height:15px;color:var(--tx3)}
+#srcPop .sp-err{grid-column:1/3;font-size:11px;line-height:15px;color:var(--red);display:none}
+#srcPop .sp-f{display:flex;gap:6px;justify-content:flex-end;padding:8px 10px;border-top:1px solid var(--line2);background:var(--head)}
+#srcPop .sp-f .btn{margin:0;height:24px}
+#srcPop .sp-f .left{margin-right:auto}
+
+/* ---------- alerts ---------- */
+#pAlerts{flex:1}
+#alertList{flex:1;overflow:hidden;position:relative}
+.al{display:grid;grid-template-columns:4px 1fr auto;border-bottom:1px solid var(--line2);position:relative;cursor:pointer}
+.al .cb{grid-row:1/4}
+.al.R .cb{background:var(--red)} .al.Y .cb{background:var(--amber)} .al.G .cb{background:var(--green)} .al.H .cb{background:#5B636E}
+.al .l1{display:flex;align-items:center;gap:7px;padding:5px 0 1px 9px}
+.al .id{font-family:var(--mono);font-weight:600;font-size:13px}
+.al .ty{font-size:12px;font-weight:500;color:var(--tx)}
+.al .tm{font-family:var(--mono);font-size:11.5px;color:var(--tx2);padding:5px 8px 0 0;text-align:right}
+.al .l2,.al .l3{grid-column:2/4;padding:0 8px 0 9px;font-family:var(--mono);font-size:11px;color:var(--tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:15px}
+.al .l3{padding-bottom:5px;color:var(--tx3)}
+.al .ack{position:absolute;right:8px;bottom:6px;height:20px;padding:0 9px;border:1px solid #9AA2AC;border-radius:2px;background:#fff;font-size:11px;font-weight:600;letter-spacing:.06em;color:var(--tx)}
+.al .ack:hover{background:#F2F4F6}
+.al .acked{position:absolute;right:8px;bottom:7px;font-size:10.5px;color:var(--tx3);font-family:var(--mono)}
+.al.isack{background:#FAFBFC}
+.al.isack .id,.al.isack .ty{color:var(--tx3)}
+.al.sel{box-shadow:inset 0 0 0 1.5px var(--blue)}
+.al.flash{animation:flash 1.6s ease-out 1}
+@keyframes flash{0%{background:#F6D5D5}100%{background:#fff}}
+.al.flashA{animation:flashA 1.6s ease-out 1}
+@keyframes flashA{0%{background:#FBE7C4}100%{background:#fff}}
+.al-empty{padding:14px 10px;color:var(--tx3);font-size:12px}
+.al-sum{display:flex;gap:6px}
+
+/* ---------- bottom strip ---------- */
+#bottom{grid-column:1/4;display:grid;grid-template-columns:600px 1fr 600px;gap:6px;min-height:0}
+#roverBody{display:flex;flex:1;min-height:0}
+.rv-left{width:214px;flex:none;border-right:1px solid var(--line2);display:flex;flex-direction:column}
+.steps{display:flex;flex-direction:column;padding:5px 10px 3px;gap:0}
+.steps div{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--tx4);height:14.5px}
+.steps div i{width:6px;height:6px;border-radius:50%;border:1px solid #B5BBC3;flex:none}
+.steps div.done{color:var(--tx2)} .steps div.done i{background:#B5BBC3}
+.steps div.on{color:var(--blue);font-weight:600} .steps div.on i{background:var(--blue);border-color:var(--blue)}
+.rv-kv{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line2);margin-top:auto}
+.rv-kv>div{padding:2px 10px 2px;border-right:1px solid var(--line2)}
+.rv-kv>div:nth-child(-n+2){border-bottom:1px solid var(--line2)}
+.rv-kv>div:nth-child(2n){border-right:0}
+.rv-right{flex:1;display:flex;flex-direction:column;min-width:0}
+.rv-plots{display:flex;flex:1;min-height:0}
+.rv-plot{position:relative;flex:1;border-right:1px solid var(--line2)}
+.rv-plot:last-child{border-right:0;flex:.8}
+.rv-plot canvas{position:absolute;left:0;top:0;width:100%;height:100%}
+.rv-plot .lbl{position:absolute;left:8px;top:5px;background:rgba(255,255,255,.9);z-index:1}
+.rv-res{height:28px;flex:none;display:flex;align-items:center;gap:8px;padding:0 10px;border-top:1px solid var(--line2);font-size:12px;color:var(--tx3)}
+.rv-res.hit{background:var(--red-bg);color:var(--red);font-weight:600}
+.rv-res .mono{font-size:12px}
+#tlWrap{flex:1;position:relative;min-height:0}
+#tl{position:absolute;inset:0;width:100%;height:100%}
+#tl text{font-family:var(--mono)}
+#logBox{flex:1;overflow:hidden;padding:4px 0;font-family:var(--mono);font-size:11.5px;line-height:15.5px;display:flex;flex-direction:column;justify-content:flex-end}
+.lg{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 10px;color:var(--tx)}
+.lg .ts{color:var(--tx3)}
+.lg .tg{display:inline-block;min-width:66px;color:var(--tx2)}
+.lg.w .tg,.lg.w .m{color:#A86400}
+.lg.e .tg,.lg.e .m{color:var(--red)}
+.lg.ok .tg{color:var(--green)}
+
+#foot{display:flex;align-items:center;justify-content:space-between;padding:0 10px;font-size:10px;color:#AAB0B8;letter-spacing:.02em}
+#foot .mono{font-size:10px;color:#AAB0B8}
+
+/* ---------- modal ---------- */
+.overlay{position:absolute;inset:0;background:rgba(27,31,36,.35);display:none;align-items:center;justify-content:center;z-index:50}
+.overlay.show{display:flex}
+.dlg{background:#fff;border:1px solid #B9BFC7;border-radius:3px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+#confirmDlg .dlg{width:420px}
+.dlg .dh{height:34px;display:flex;align-items:center;padding:0 14px;border-bottom:1px solid var(--line);font-weight:600;letter-spacing:.08em;font-size:13px}
+.dlg .db{padding:14px;font-size:13px;line-height:19px;color:var(--tx2)}
+.dlg .df{display:flex;justify-content:flex-end;gap:6px;padding:10px 14px;border-top:1px solid var(--line2);background:var(--head)}
+#report .dlg{width:1000px;height:960px;display:flex;flex-direction:column}
+#repBody{flex:1;overflow:auto;padding:26px 34px;color:var(--tx);font-size:12px}
+#repBody h1{font-size:18px;font-weight:600;letter-spacing:.04em;margin-bottom:2px}
+#repBody h2{font-size:12px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;margin:18px 0 6px;padding-bottom:4px;border-bottom:1.5px solid #222}
+#repBody .meta{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);margin-top:12px}
+#repBody .meta div{padding:6px 9px;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+#repBody .meta div:nth-child(4n){border-right:0}
+#repBody table{width:100%;border-collapse:collapse}
+#repBody th{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--tx3);font-weight:500;text-align:left;border-bottom:1px solid #999;padding:4px 6px}
+#repBody td{border-bottom:1px solid var(--line2);padding:4px 6px;font-size:11.5px;white-space:nowrap}
+#repBody td.mono{font-family:var(--mono)}
+#repBody .note{font-size:11px;color:var(--tx3);margin-top:8px;line-height:16px}
+#repBody .sig{display:grid;grid-template-columns:1fr 1fr 1fr;gap:30px;margin-top:30px}
+#repBody .sig div{border-top:1px solid #555;padding-top:4px;font-size:11px;color:var(--tx3)}
+.tri{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+
+@media print{
+  @page{size:A4;margin:12mm}
+  body{background:#fff;overflow:visible}
+  #stage{transform:none!important;position:static;width:auto;height:auto}
+  #app{display:none}
+  #report{position:static;display:block!important;background:none}
+  #report .dlg{width:auto;height:auto;border:0;box-shadow:none}
+  #report .dh,#report .df{display:none}
+  #repBody{overflow:visible;padding:0}
+}
+</style>
+</head>
+<body>
+<div id="stage">
+<div id="app">
+  <header id="top">
+    <div class="wordmark">GARUDA COMMAND CENTER</div>
+    <div class="tb-sep"></div>
+    <div class="tb-item"><span class="tb-lbl">Mission</span><span class="tb-val" id="tbMission"><b>M-07</b> · Flood SAR – Sector 3</span></div>
+    <div class="tb-sep"></div>
+    <div class="tb-item"><span class="tb-lbl">Elapsed</span><span class="tb-val mono" id="tbElapsed">T+00:00:00</span></div>
+    <div class="tb-sep"></div>
+    <div class="tb-item"><span class="tb-lbl">IST</span><span class="tb-val mono" id="tbIST">--:--:--</span><span class="tb-lbl" style="margin-left:8px">UTC</span><span class="tb-val mono" id="tbUTC" style="color:var(--tx2)">--:--:--</span></div>
+    <div class="tb-sep"></div>
+    <div class="pills">
+      <span class="pill" id="lkSik"><i class="dot"></i>TELEMETRY 433 MHz<span class="mono">−71 dBm</span></span>
+      <span class="pill" id="lkLora"><i class="dot"></i>LoRa<span class="mono">−92 dBm</span></span>
+      <span class="pill" id="lkWifi"><i class="dot"></i>Wi-Fi/5G<span class="mono">−58 dBm</span></span>
+    </div>
+    <div class="spacer"></div>
+    <div class="tb-op">Op: <b>S. Srivastava</b></div>
+    <button class="btn" id="btnReport"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M4 1.5h5.5L12.5 4.5V14.5H4z"/><path d="M9.5 1.5v3h3M6 8h4.5M6 10.5h4.5M6 5.5h2"/></svg>Generate Report</button>
+    <button class="btn btn-rtl" id="btnRTL">RTL</button>
+    <button class="btn btn-abort" id="btnAbort">ABORT</button>
+  </header>
+
+  <div id="main">
+    <!-- LEFT -->
+    <div id="colL">
+      <section class="panel" id="pFlight">
+        <div class="ph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="3.5" cy="3.5" r="2"/><circle cx="12.5" cy="3.5" r="2"/><circle cx="3.5" cy="12.5" r="2"/><circle cx="12.5" cy="12.5" r="2"/><path d="M5 5l2 2M11 5L9 7M5 11l2-2M11 11L9 9"/><rect x="6.5" y="6.5" width="3" height="3"/></svg><span class="t">Drone Status</span><span class="r mono">GRD-01 · PX4 v1.18</span></div>
+        <div class="modebar" id="modeBar"><div data-m="MISSION">MISSION</div><div data-m="INVESTIGATE">INVESTIGATE</div><div data-m="ROVER DEPLOY">ROVER DEPLOY</div><div data-m="RTL">RTL</div></div>
+        <div class="armrow"><span class="stat n" id="stArm">DISARMED</span><span class="stat n" id="stPhase">STANDBY</span><span class="sub">PX4 <span class="mono" id="stPx4">HOLD</span></span></div>
+        <div class="kv">
+          <div class="w"><div class="lbl">Alt AGL · rangefinder</div><div class="val big" id="vAlt">0.0<span class="u">m</span></div></div>
+          <div class="w"><div class="lbl">Alt AMSL</div><div class="val big" id="vAmsl">121.8<span class="u">m</span></div></div>
+          <div><div class="lbl">Gnd speed</div><div class="val" id="vGs">0.0<span class="u">m/s</span></div></div>
+          <div><div class="lbl">Vert speed</div><div class="val" id="vVs">0.0<span class="u">m/s</span></div></div>
+          <div><div class="lbl">Heading</div><div class="val" id="vHdg">064<span class="u">°</span></div></div>
+          <div><div class="lbl">From home</div><div class="val" id="vHome">0<span class="u">m</span></div></div>
+          <div><div class="lbl">GPS</div><div class="val" id="vGps">3D · 16<span class="u">sat</span></div></div>
+          <div><div class="lbl">HDOP</div><div class="val" id="vHdop">0.71</div></div>
+        </div>
+      </section>
+
+      <section class="panel" id="pBatt">
+        <div class="ph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="1.5" y="4.5" width="12" height="7" rx="1"/><path d="M13.5 6.5h1v3h-1"/><path d="M3.5 6.5v3M5.5 6.5v3M7.5 6.5v3"/></svg><span class="t">Battery</span><span class="r mono">6S · 10 000 mAh</span></div>
+        <div class="bat-top">
+          <div><div class="lbl">Voltage</div><div class="val big" id="vBv">25.1<span class="u">V</span></div></div>
+          <div><div class="lbl">Charge</div><div class="val big" id="vBp">100<span class="u">%</span></div></div>
+          <div><div class="lbl">Current</div><div class="val big" id="vBa">0.4<span class="u">A</span></div></div>
+          <div style="margin-left:auto;text-align:right"><div class="lbl">Est. remaining</div><div class="val big" id="vBt">--:--</div></div>
+        </div>
+        <div class="bar"><i id="vBbar" style="width:100%"></i><b style="left:20%"></b></div>
+        <div class="bat-foot"><span>Cell min <span class="mono" id="vBcell">4.19 V</span></span><span>Used <span class="mono" id="vBused">0 mAh</span></span><span>RTL reserve <span class="mono">20 %</span></span></div>
+      </section>
+
+      <section class="panel" id="pCompute">
+        <div class="ph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="3.5" y="3.5" width="9" height="9" rx="1"/><rect x="6" y="6" width="4" height="4"/><path d="M6 1.5v2M10 1.5v2M6 12.5v2M10 12.5v2M1.5 6h2M1.5 10h2M12.5 6h2M12.5 10h2"/></svg><span class="t">Onboard Compute</span><span class="r mono">ROS 2 · dom 17</span></div>
+        <table class="tb">
+          <thead><tr><th>Node</th><th class="n">CPU</th><th class="n">Temp</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr><td>Vision <span class="h">.11</span></td><td class="n mono" id="cVc">--</td><td class="n mono" id="cVt">--</td><td id="cVs"><span class="mono">AI 23 FPS</span></td></tr>
+            <tr><td>Navigation <span class="h">.12</span></td><td class="n mono" id="cNc">--</td><td class="n mono" id="cNt">--</td><td id="cNs"><span class="mono">uXRCE OK</span></td></tr>
+            <tr><td>Mission <span class="h">.13</span></td><td class="n mono" id="cMc">--</td><td class="n mono" id="cMt">--</td><td id="cMs"><span class="mono">DB OK</span></td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="panel" id="pSensors">
+        <div class="ph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="8" cy="8" r="2"/><path d="M4.5 4.5a5 5 0 0 0 0 7M11.5 4.5a5 5 0 0 1 0 7M2.5 2.5a8 8 0 0 0 0 11M13.5 2.5a8 8 0 0 1 0 11"/></svg><span class="t">Sensor Health</span></div>
+        <div class="sens" id="sensList"></div>
+      </section>
+
+      <section class="panel" id="pThermal">
+        <div class="ph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M6.5 2.5a1.5 1.5 0 0 1 3 0v6.6a3 3 0 1 1-3 0z"/><path d="M8 6v5"/><path d="M11.5 4h2M11.5 6.5h2"/></svg><span class="t">Thermal Mode</span><span class="r mono">RGB–thermal fusion</span></div>
+        <div class="seg2" id="fusSeg"><div data-f="balanced" class="on">Balanced</div><div data-f="rgb_led">RGB-led (thermal crossover)</div></div>
+        <div class="trow">
+          <div><div class="lbl">Ground temp</div><div class="val" id="fBg">31.2<span class="u">°C</span></div></div>
+          <div><div class="lbl">Contrast</div><div class="val" id="fCt">6.1<span class="u">°C</span></div></div>
+          <div><div class="lbl">Weights rgb/th</div><div class="val" id="fW">0.5 / 0.5</div></div>
+        </div>
+      </section>
+
+      <section class="panel" id="pProx" style="flex:1">
+        <div class="ph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="8" cy="8" r="6.5"/><circle cx="8" cy="8" r="3.5"/><path d="M8 8l4-4"/></svg><span class="t">Proximity</span><span class="r mono">LD19 + OAK-D · 72×5°</span></div>
+        <div id="proxWrap">
+          <canvas id="cvProx" width="252" height="252"></canvas>
+          <div class="prox-r">
+            <div><div class="lbl">Nearest</div><div class="val" id="pxMin">— <span class="u">&gt; 12 m</span></div></div>
+            <div><div class="lbl">Sector</div><div class="val" id="pxSec">—</div></div>
+            <div><div class="lbl">CP_DIST</div><div class="val">4.0<span class="u">m</span></div></div>
+            <div id="pxState"><span class="stat g">CLEAR</span></div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- CENTRE -->
+    <section class="panel" id="mapPanel">
+      <div class="ph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M1.5 3.5l4-1.5 5 1.5 4-1.5v10.5l-4 1.5-5-1.5-4 1.5z"/><path d="M5.5 2v10.5M10.5 3.5V14"/></svg><span class="t">Operational Map</span><span class="r" style="margin-left:10px" id="mapSub">Sector 3 · offline basemap · WGS84</span>
+        <div class="mhdr-tools"><button class="tbtn on" id="btnFollow"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="8" cy="8" r="3"/><path d="M8 1v3M8 12v3M1 8h3M12 8h3"/></svg>Follow drone</button><button class="tbtn" id="btnFit">Fit sector</button></div>
+      </div>
+      <div id="mapWrap">
+        <svg id="map" xmlns="http://www.w3.org/2000/svg"></svg>
+        <div class="mctl" id="zoomCtl">
+          <button id="zIn" title="Zoom in"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 3v10M3 8h10"/></svg></button>
+          <button id="zOut" title="Zoom out"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 8h10"/></svg></button>
+          <button id="zHome" title="Reset view"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M2 2h4M2 2v4M14 2h-4M14 2v4M2 14h4M2 14v-4M14 14h-4M14 14v-4"/></svg></button>
+        </div>
+        <div class="mctl" id="north"><svg width="18" height="32" viewBox="0 0 18 32"><path d="M9 3l5 15-5-3-5 3z" fill="#2A2F36"/><path d="M9 3v12" stroke="#fff" stroke-width=".8"/><text x="9" y="30" text-anchor="middle" font-size="10" font-weight="600" fill="#2A2F36" font-family="IBM Plex Sans,sans-serif">N</text></svg></div>
+        <div class="mctl" id="layers">
+          <div class="lbl">Layers</div>
+          <label><input type="checkbox" data-layer="survivors" checked>Survivors<span class="sw" style="border-color:var(--red)"></span></label>
+          <label><input type="checkbox" data-layer="hazards" checked>Hazards<span class="sw" style="border-color:var(--amber)"></span></label>
+          <label><input type="checkbox" data-layer="coverage" checked>Coverage<span class="sw" style="border-color:var(--blue);border-top-style:dashed"></span></label>
+          <label><input type="checkbox" data-layer="routes" checked>Routes<span class="sw" style="border-color:var(--blue);border-top-style:dotted"></span></label>
+        </div>
+        <div class="mctl" id="legend">
+          <span><i class="dot r"></i>RED · urgent</span><span><i class="dot a"></i>YELLOW · soon</span>
+          <span><i class="dot g"></i>GREEN · stable</span><span><svg width="14" height="10"><path d="M1 5h12" stroke="#1565C0" stroke-width="2" stroke-dasharray="1.5 2.5" stroke-linecap="round"/></svg>Safe route (advisory)</span>
+        </div>
+        <div class="mctl" id="cov">
+          <div class="lbl">Grid coverage</div>
+          <div class="val big" id="covPct">0.0<span class="u">%</span></div>
+          <div class="val" style="font-size:11.5px;color:var(--tx2)" id="covSub">0.00 / 0.84 ha · line 0/4</div>
+        </div>
+        <div id="mapFoot">
+          <div id="scalebar"><i id="sbBar" style="width:80px"></i><span class="mono" id="sbTxt">20 m</span></div>
+          <span>Cursor <span class="mono" id="curLL">—</span></span>
+          <span>From home <span class="mono" id="curHome">—</span></span>
+          <span style="margin-left:auto">Drone <span class="mono" id="drLL">—</span></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT -->
+    <div id="colR">
+      <section class="panel" id="pCam">
+        <div class="ph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="1.5" y="4" width="9.5" height="8" rx="1"/><path d="M11 7l3.5-2v6L11 9"/></svg><span class="t">Camera Feeds</span><span class="r mono" id="camSrc">Vision Pi · Hailo-8</span><button class="tbtn" id="btnCamSrc" style="margin-left:8px"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2 4.5h12M2 8h12M2 11.5h12"/><circle cx="5" cy="4.5" r="1.3" fill="#fff"/><circle cx="10.5" cy="8" r="1.3" fill="#fff"/><circle cx="7" cy="11.5" r="1.3" fill="#fff"/></svg>Source</button></div>
+        <div id="srcPop">
+          <div class="sp-h">VIDEO SOURCES</div>
+          <div class="sp-b">
+            <span class="lbl">RGB</span><select id="spRgb"></select>
+            <input id="spRgbUrl" placeholder="http://192.168.1.254:8192" style="display:none">
+            <span class="lbl">Thermal</span><select id="spTh"></select>
+            <input id="spThUrl" placeholder="http://192.168.10.11:8080/thermal.mjpg" style="display:none">
+            <div class="sp-err" id="spErr"></div>
+            <div class="sp-note">Camera on a USB cable (action cam in webcam mode, PureThermal/Lepton): pick it from the list. Camera on Wi-Fi or on the drone: choose <b>Network stream</b> and enter its MJPEG or video URL.</div>
+          </div>
+          <div class="sp-f"><button class="btn left" id="spScan">Detect cameras</button><button class="btn" id="spCancel">Cancel</button><button class="btn" id="spApply" style="border-color:var(--blue);color:#fff;background:var(--blue)">Apply</button></div>
+        </div>
+        <div class="feedhdr">RGB <span class="mono" id="rgbInfo">1280×720 · 30 fps</span><span class="rt"><span class="rec"><i></i>REC</span><span class="mono" id="rgbFrm">F 000000</span></span></div>
+        <div class="feed"><canvas id="cvRGB" width="756" height="426"></canvas><img class="camimg" id="imgRGB" alt=""></div>
+        <div class="feedhdr">THERMAL <span class="mono" id="thInfo">160×120 · 8.7 Hz · ironbow</span><span class="rt"><span class="mono" id="thFrm">F 000000</span></span></div>
+        <div class="thermRow">
+          <div class="feed" style="position:relative"><canvas id="cvTH" width="568" height="426"></canvas><img class="camimg" id="imgTH" alt=""></div>
+          <div class="thLeg">
+            <canvas id="cvTHScale" width="12" height="200"></canvas>
+            <div class="ticks"><span class="mono" id="thMax">—</span><span class="mono" id="thMid">—</span><span class="mono" id="thMin">—</span></div>
+            <div style="display:flex;flex-direction:column;justify-content:flex-end;gap:5px;margin-left:auto;text-align:right">
+              <div><div class="lbl">Spot</div><div class="val" id="thSpot">—</div></div>
+              <div><div class="lbl">Max</div><div class="val" id="thHot">—</div></div>
+              <div><div class="lbl">Bg median</div><div class="val" id="thBg">—</div></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" id="pAlerts">
+        <div class="ph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M8 1.8L14.8 13.8H1.2z"/><path d="M8 6v4M8 11.5v1"/></svg><span class="t">Alerts / Events</span><span class="r al-sum" id="alSum"></span></div>
+        <div id="alertList"><div class="al-empty">No events. Monitoring.</div></div>
+      </section>
+    </div>
+
+    <!-- BOTTOM -->
+    <div id="bottom">
+      <section class="panel" id="pRover">
+        <div class="ph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M8 1v6"/><rect x="4" y="7" width="8" height="5" rx="1"/><circle cx="5.5" cy="13.5" r="1"/><circle cx="10.5" cy="13.5" r="1"/></svg><span class="t">Scout Rover</span><span class="r mono">SR-1 · UWB X4M200 · tether 10 m</span></div>
+        <div id="roverBody">
+          <div class="rv-left">
+            <div class="steps" id="rvSteps">
+              <div data-s="DOCKED"><i></i>Docked</div>
+              <div data-s="LOWERING"><i></i>Lowering</div>
+              <div data-s="ON GROUND"><i></i>On ground</div>
+              <div data-s="SCANNING"><i></i>Scanning</div>
+              <div data-s="RETRIEVING"><i></i>Retrieving</div>
+            </div>
+            <div class="rv-kv">
+              <div><div class="lbl">Tether out</div><div class="val" id="rvTe">0.0<span class="u">m</span></div></div>
+              <div><div class="lbl">Winch</div><div class="val" id="rvWs">0.00<span class="u">m/s</span></div></div>
+              <div><div class="lbl">Tension</div><div class="val" id="rvTn">0.0<span class="u">N</span></div></div>
+              <div><div class="lbl">Rover batt</div><div class="val" id="rvBv">8.21<span class="u">V</span></div></div>
+            </div>
+          </div>
+          <div class="rv-right">
+            <div class="rv-plots">
+              <div class="rv-plot"><span class="lbl">Range bin <span class="mono" id="rvBin">—</span> · slow-time</span><canvas id="cvWave"></canvas></div>
+              <div class="rv-plot"><span class="lbl">Spectrum 0–1 Hz</span><canvas id="cvSpec"></canvas></div>
+            </div>
+            <div class="rv-res" id="rvRes">Radar idle · rover docked</div>
+          </div>
+        </div>
+      </section>
+      <section class="panel" id="pTimeline">
+        <div class="ph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M1.5 8h13"/><path d="M4 5.5v5M8 4v8M12 6v4"/></svg><span class="t">Mission Timeline</span><span class="r mono" id="tlSub">T+00:00</span></div>
+        <div id="tlWrap"><svg id="tl"></svg></div>
+      </section>
+      <section class="panel" id="pLog">
+        <div class="ph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="1.5" y="2.5" width="13" height="11" rx="1"/><path d="M4 6l2 2-2 2M7.5 10.5h4"/></svg><span class="t">System Log</span><span class="r mono" id="logSub">mission.db · 0 entries</span></div>
+        <div id="logBox"></div>
+      </section>
+    </div>
+  </div>
+  <div id="camHost"></div>
+  <div id="foot"><span>Prototype UI · simulated mission data</span><span class="mono" id="footSrc">src: sim · build 0.9.3</span></div>
+</div>
+
+<!-- confirm dialog -->
+<div class="overlay" id="confirmDlg"><div class="dlg">
+  <div class="dh" id="cfTitle">CONFIRM</div>
+  <div class="db" id="cfBody"></div>
+  <div class="df"><button class="btn" id="cfCancel">Cancel</button><button class="btn btn-rtl" id="cfOk">Confirm</button></div>
+</div></div>
+
+<!-- report -->
+<div class="overlay" id="report"><div class="dlg">
+  <div class="dh">MISSION REPORT<span style="margin-left:auto;display:flex;gap:6px"><button class="btn" id="repPrint">Print / Save PDF</button><button class="btn" id="repClose">Close</button></span></div>
+  <div id="repBody"></div>
+</div></div>
+</div>
+<script>
+'use strict';
+/* =====================================================================================
+   DATA CONTRACT  (same shape for the simulator and the live back end)
+   ------------------------------------------------------------------------------------
+   Live back end: FastAPI on the ground laptop, WebSocket  /live  (JSON text frames).
+   Each frame: { "type": <string>, "data": <object> }     (an array of frames is also accepted)
+
+   type 'mission'    { id, name, home:{lat,lon,amsl}, polygon:[[lat,lon]..], lines:[[[lat,lon],[lat,lon]]..],
+                       alt_m, spacing_m, footprint_m, area_ha, start_utc_ms }
+   type 'site'       { features:[{kind, coords:[[lat,lon]..] | lat,lon, width_m, h_m, r_m, name}] }
+                       kind: field|crop|water|flood|road|lane|bridge|building|collapsed|tree|pad|label
+   type 'status'     { mission_time_s, mode:'STANDBY|TAKEOFF|MISSION|INVESTIGATE|ROVER DEPLOY|RTL|LAND|LANDED',
+                       px4_mode, armed, lat, lon, alt_agl, alt_amsl, gs, vs, hdg, dist_home,
+                       gps:{fix, sats, hdop} }                                ← SiK / MAVLink
+   type 'battery'    { v, pct, a, remaining_s, cell_min, used_mah }
+   type 'compute'    { vision:{cpu,temp,fps}, nav:{cpu,temp}, mission:{cpu,temp} }
+   type 'sensors'    { rgb:{st,rate}, thermal:{..}, depth:{..}, lidar:{..}, range:{..}, flow:{..} }   st: ok|warn|fail|stby
+   type 'fusion'     { mode:'balanced'|'rgb_led', bg_c, contrast_c, w_rgb, w_th }
+   type 'links'      { sik:{st,rssi}, lora:{st,rssi,snr}, wifi:{st,rssi}, queue }                    st: ok|warn|off
+   type 'progress'   { coverage, line, lines, covered_ha, dist_m }
+   type 'obstacles'  { sectors:[72 × metres, index 0 = nose, clockwise 5°], max_m }
+   type 'detections' { cam:'rgb'|'thermal', w, h, boxes:[{x,y,w,h,cls,conf}] }   (pixel coords of source frame)
+   type 'thermal'    { min_c, max_c, spot_c, bg_c }                          (optional, live frame stats)
+   type 'event'      guide §12.4 schema: { event_id, type, time_utc, lat, lon, error_m, confidence, sources,
+                       triage:'RED|YELLOW|GREEN', nearby_hazards:[{type,dist_m}], snapshot, thermal, mission_id }
+                       + optional { label:'S-01'|'H-03', hazard_id, via:'LoRa|SiK|Wi-Fi', snap:'queued|synced', note }
+   type 'hazard'     { hazard_id, type:'fire|flood|debris|powerline|smoke', shape:'circle|polygon|line',
+                       lat, lon, radius_m, coords:[[lat,lon]..], source:'detected|offline_map', event_id }
+   type 'rover'      { state:'DOCKED|LOWERING|ON GROUND|SCANNING|RETRIEVING', tether_m, winch_mps, tension_n, batt_v,
+                       radar:{state, bin_m, bpm, conf, detected} }
+   type 'radar'      { fs, samples:[..] }                                   (slow-time samples at target range bin)
+   type 'log'        { ts_ms, src, msg, level:'info|warn|error|ok' }
+   type 'mark'       { t, label, sev:'R|Y|G|H|B|N' }                         (timeline marker)
+
+   Commands sent back on the same socket:
+     { "cmd":"rtl" }  { "cmd":"abort" }  { "cmd":"ack", "event_id":"G-0002", "operator":"S. Srivastava" }
+   ===================================================================================== */
+
+const Q = new URLSearchParams(location.search);
+const $ = (id) => document.getElementById(id);
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const lerp = (a, b, t) => a + (b - a) * t;
+const sstep = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+const pad = (n, w = 2) => String(n).padStart(w, '0');
+const DEG = Math.PI / 180;
+const IST_OFF = 330 * 60000;
+const OPERATOR = 'S. Srivastava';
+function istHMS(ms) { const d = new Date(ms + IST_OFF); return pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()) + ':' + pad(d.getUTCSeconds()); }
+function utcHMS(ms) { const d = new Date(ms); return pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()) + ':' + pad(d.getUTCSeconds()); }
+function fmtT(sec, withH) { sec = Math.max(0, Math.floor(sec)); const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, s = sec % 60; return withH ? pad(h) + ':' + pad(m) + ':' + pad(s) : m + ':' + pad(s); }
+function fmtLat(v) { return v.toFixed(5) + ' N'; }
+function fmtLon(v) { return v.toFixed(5) + ' E'; }
+function mulberry32(a) { return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function hash1(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+function vnoise(t, seed) { const i = Math.floor(t), f = t - i; return lerp(hash1(i + seed * 57.31), hash1(i + 1 + seed * 57.31), sstep(f)) * 2 - 1; }
+function gauss(r) { let u = 0, v = 0; while (u === 0) u = r(); v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function polyArea(p) { let a = 0; for (let i = 0, j = p.length - 1; i < p.length; j = i++) a += (p[j][0] + p[i][0]) * (p[j][1] - p[i][1]); return Math.abs(a / 2); }
+function pointInPoly(x, y, p) { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { if (((p[i][1] > y) !== (p[j][1] > y)) && (x < (p[j][0] - p[i][0]) * (y - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0])) c = !c; } return c; }
+function distSeg(px, py, ax, ay, bx, by) { const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy; let t = l2 ? ((px - ax) * dx + (py - ay) * dy) / l2 : 0; t = clamp(t, 0, 1); return Math.hypot(px - ax - t * dx, py - ay - t * dy); }
+function distPolyline(px, py, pts) { let d = 1e9; for (let i = 1; i < pts.length; i++) d = Math.min(d, distSeg(px, py, pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1])); return d; }
+function distPolyEdge(px, py, pts) { let d = 1e9; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) d = Math.min(d, distSeg(px, py, pts[j][0], pts[j][1], pts[i][0], pts[i][1])); return d; }
+
+/* simulated-world objects the synthetic cameras draw: { fire, s01, s03, rubble } in site metres (null on a real drone) */
+let WORLD = null;
+
+/* ---------- local tangent plane (metres east / north of home) ---------- */
+const GEO = {
+  lat0: 26.85020, lon0: 80.94470, amsl0: 121.8,
+  set(lat, lon, amsl) { this.lat0 = lat; this.lon0 = lon; if (amsl != null) this.amsl0 = amsl; this.mLat = 111320; this.mLon = 111320 * Math.cos(lat * DEG); },
+  ll(x, y) { return [this.lat0 + y / this.mLat, this.lon0 + x / this.mLon]; },
+  xy(lat, lon) { return [(lon - this.lon0) * this.mLon, (lat - this.lat0) * this.mLat]; }
+};
+GEO.set(GEO.lat0, GEO.lon0, GEO.amsl0);
+
+/* =====================================================================================
+   STATE  — single source of truth for every panel
+   ===================================================================================== */
+const S = {};
+function resetState() {
+  Object.assign(S, {
+    mission: { id: 'M-07', name: 'Flood SAR – Sector 3', polygon: [], lines: [], alt_m: 20, spacing_m: 18, footprint_m: 21.7, area_ha: 0, start_ms: null, end_t: null },
+    site: null,
+    drone: { mission_time_s: 0, mode: 'STANDBY', px4_mode: 'HOLD', armed: false, x: 0, y: 0, lat: GEO.lat0, lon: GEO.lon0, alt_agl: 0, alt_amsl: GEO.amsl0, gs: 0, vs: 0, hdg: 64, dist_home: 0, gps: { fix: '3D', sats: 16, hdop: 0.71 } },
+    battery: { v: 25.1, pct: 100, a: 0.4, remaining_s: null, cell_min: 4.19, used_mah: 0 },
+    compute: { vision: { cpu: 18, temp: 52, fps: 0 }, nav: { cpu: 21, temp: 51 }, mission: { cpu: 9, temp: 49 } },
+    sensors: {}, fusion: { mode: 'balanced', bg_c: 31.2, contrast_c: 6.1, w_rgb: 0.5, w_th: 0.5 },
+    links: { sik: { st: 'ok', rssi: -58 }, lora: { st: 'ok', rssi: -88, snr: 8 }, wifi: { st: 'ok', rssi: -57 }, queue: 0 },
+    progress: { coverage: 0, line: 0, lines: 4, covered_ha: 0, dist_m: 0 },
+    obstacles: { sectors: new Array(72).fill(12), max_m: 12 },
+    det: { rgb: null, thermal: null }, thermalStats: null,
+    events: [], hazards: [], log: [], marks: [], modeSegs: [], linkSegs: [],
+    rover: { state: 'DOCKED', tether_m: 0, winch_mps: 0, tension_n: 0, batt_v: 8.21, radar: { state: 'idle', bin_m: null, bpm: null, conf: null, detected: false } },
+    radar: { fs: 17, buf: [], total: 0 },
+    track: [], selected: null, ended: false,
+    dirty: { events: true, hazards: true, site: true, log: true, marks: true, mission: true }
+  });
+}
+resetState();
+
+function normCoords(c) { return c.map((p) => GEO.xy(p[0], p[1])); }
+function ingest(msg) {
+  if (Array.isArray(msg)) { msg.forEach(ingest); return; }
+  const d = msg.data || {};
+  switch (msg.type) {
+    case 'reset': resetState(); UI.reset && UI.reset(); break;
+    case 'world': {
+      const xy = (p) => GEO.xy(p[0], p[1]);
+      WORLD = { fire: xy(d.fire), s01: xy(d.s01), s03: xy(d.s03), rubble: xy(d.rubble) };
+      break;
+    }
+    case 'mission': {
+      if (d.home) GEO.set(d.home.lat, d.home.lon, d.home.amsl);
+      const m = S.mission;
+      Object.assign(m, d);
+      if (d.polygon) m.polygon = normCoords(d.polygon);
+      if (d.lines) m.lines = d.lines.map((l) => normCoords(l));
+      if (d.start_utc_ms) m.start_ms = d.start_utc_ms;
+      if (d.launch) m.launch_xy = GEO.xy(d.launch[0], d.launch[1]);
+      if (d.entry) ROUTER.entry = GEO.xy(d.entry[0], d.entry[1]);
+      S.dirty.mission = true; break;
+    }
+    case 'site': {
+      S.site = { features: d.features.map((f) => { const g = Object.assign({}, f); if (f.coords) g.pts = normCoords(f.coords); if (f.lat != null) { const p = GEO.xy(f.lat, f.lon); g.x = p[0]; g.y = p[1]; } return g; }) };
+      S.dirty.site = true; break;
+    }
+    case 'status': {
+      const dr = S.drone, prevMode = dr.mode;
+      Object.assign(dr, d);
+      if (d.gps) dr.gps = d.gps;
+      const p = GEO.xy(dr.lat, dr.lon); dr.x = p[0]; dr.y = p[1];
+      const t = dr.mission_time_s || 0;
+      const last = S.track[S.track.length - 1];
+      if (dr.armed && dr.alt_agl > 0.5 && (!last || t - last.t >= 0.25)) S.track.push({ t, x: dr.x, y: dr.y, mode: dr.mode });
+      if (S.mission.start_ms != null) {
+        const segs = S.modeSegs, ls = segs[segs.length - 1];
+        if (!ls || ls.mode !== dr.mode) { if (ls) ls.t1 = t; segs.push({ mode: dr.mode, t0: t, t1: t }); } else ls.t1 = t;
+      }
+      if (prevMode !== dr.mode) S.dirty.mission = true;
+      break;
+    }
+    case 'battery': Object.assign(S.battery, d); break;
+    case 'compute': Object.assign(S.compute, d); break;
+    case 'sensors': Object.assign(S.sensors, d); break;
+    case 'fusion': Object.assign(S.fusion, d); break;
+    case 'links': {
+      Object.assign(S.links, d);
+      if (S.mission.start_ms != null) {
+        const t = S.drone.mission_time_s, off = S.links.wifi.st === 'off';
+        const segs = S.linkSegs, ls = segs[segs.length - 1];
+        if (!ls || ls.off !== off) { if (ls) ls.t1 = t; segs.push({ off, t0: t, t1: t }); } else ls.t1 = t;
+      }
+      break;
+    }
+    case 'progress': Object.assign(S.progress, d); break;
+    case 'obstacles': S.obstacles = d; break;
+    case 'detections': S.det[d.cam] = d; break;
+    case 'thermal': S.thermalStats = d; break;
+    case 'event': {
+      const i = S.events.findIndex((e) => e.event_id === d.event_id);
+      const ll = d.lat != null ? GEO.xy(d.lat, d.lon) : null;
+      if (i >= 0) { Object.assign(S.events[i], d); if (ll) { S.events[i].x = ll[0]; S.events[i].y = ll[1]; } }
+      else if (ll) { S.events.unshift(Object.assign({}, d, { x: ll[0], y: ll[1], _new: performance.now(), acked: false })); if (d.type === 'person' && (!S.selected || d.triage === 'RED')) S.selected = d.event_id; }
+      S.dirty.events = true; S.dirty.routes = true; break;
+    }
+    case 'hazard': {
+      const h = Object.assign({}, d);
+      if (d.coords) h.pts = normCoords(d.coords);
+      if (d.lat != null) { const p = GEO.xy(d.lat, d.lon); h.x = p[0]; h.y = p[1]; }
+      const i = S.hazards.findIndex((z) => z.hazard_id === d.hazard_id);
+      if (i >= 0) S.hazards[i] = h; else S.hazards.push(h);
+      S.dirty.hazards = true; S.dirty.routes = true; break;
+    }
+    case 'rover': Object.assign(S.rover, d); break;
+    case 'radar': { const r = S.radar; r.fs = d.fs || r.fs; for (const v of d.samples) r.buf.push(v); r.total += d.samples.length; const max = r.fs * 24; if (r.buf.length > max) r.buf.splice(0, r.buf.length - max); break; }
+    case 'radar_clear': S.radar.buf = []; break;
+    case 'log': S.log.push(d); if (S.log.length > 400) S.log.shift(); S.dirty.log = true; break;
+    case 'mark': S.marks.push(d); S.dirty.marks = true; break;
+    case 'ack': { const e = S.events.find((x) => x.event_id === d.event_id); if (e) { e.acked = true; e.ack_by = d.operator; e.ack_ms = d.ts_ms; S.dirty.events = true; } break; }
+    case 'end': S.ended = true; S.mission.end_t = d.t; break;
+  }
+}
+
+/* =====================================================================================
+   LIVE SOURCE  — WebSocket to the ground back end (FastAPI /live)
+   ===================================================================================== */
+class LiveSource {
+  constructor(url) { this.url = url; this.ws = null; this.connected = false; this.retry = 1000; this.connect(); }
+  connect() {
+    try { this.ws = new WebSocket(this.url); } catch (e) { this.schedule(); return; }
+    this.ws.onopen = () => { this.connected = true; this.retry = 1000; ingest({ type: 'log', data: { ts_ms: Date.now(), src: 'GCS', msg: 'Connected to ' + this.url, level: 'ok' } }); };
+    this.ws.onmessage = (ev) => { try { ingest(JSON.parse(ev.data)); } catch (e) { console.warn('bad frame', e); } };
+    this.ws.onclose = () => { if (this.connected) ingest({ type: 'log', data: { ts_ms: Date.now(), src: 'GCS', msg: 'Back end link lost – reconnecting', level: 'warn' } }); this.connected = false; this.schedule(); };
+    this.ws.onerror = () => { };
+  }
+  schedule() { setTimeout(() => this.connect(), this.retry); this.retry = Math.min(this.retry * 2, 8000); }
+  send(cmd) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(cmd)); else ingest({ type: 'log', data: { ts_ms: Date.now(), src: 'GCS', msg: 'Command not sent (no link): ' + cmd.cmd, level: 'error' } }); }
+  nowMs() { return Date.now(); }
+  missionTime() { return S.drone.mission_time_s || 0; }
+  update() { }
+  start() { this.send({ cmd: 'start' }); }
+  reset() { this.send({ cmd: 'reset' }); }
+  togglePause() { }
+  get label() { return 'src: live · ' + this.url + (this.connected ? '' : ' (connecting)'); }
+}
+
+/* =====================================================================================
+   SIMULATOR  — scripted demo mission. Emits exactly the messages the live back end would.
+   ===================================================================================== */
+const PLAN_T = { climb0: 1.5, grid0: 9.5, inv0: 45, inv1: 52, obs0: 95, obs1: 101, rov0: 110, rov1: 155, gridEnd: 165, rtlSpeed: 7.0, landRate: 2.0 };
+const ROV_T = { desc0: 110, desc1: 115, low0: 115.5, low1: 123.5, gnd: 123.5, scan0: 125.5, hit: 140, scan1: 143.5, ret1: 150.5, climb1: 155 };
+const WIFI_T = { off: 80, on: 150 };
+
+function polyEdgeX(a, b, y) { const t = (y - a[1]) / (b[1] - a[1]); return a[0] + (b[0] - a[0]) * t; }
+function cumLen(pts) { const c = [0]; for (let i = 1; i < pts.length; i++) c.push(c[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); return c; }
+function pointAtS(pts, cum, s) {
+  const n = pts.length;
+  if (s <= 0) return { x: pts[0][0], y: pts[0][1], i: 0 };
+  if (s >= cum[n - 1]) return { x: pts[n - 1][0], y: pts[n - 1][1], i: n - 2 };
+  let lo = 0, hi = n - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (cum[m] <= s) lo = m; else hi = m; }
+  const f = (s - cum[lo]) / (cum[hi] - cum[lo] || 1);
+  return { x: pts[lo][0] + (pts[hi][0] - pts[lo][0]) * f, y: pts[lo][1] + (pts[hi][1] - pts[lo][1]) * f, i: lo };
+}
+function speedWeight(t) {
+  const T = PLAN_T;
+  if (t < T.grid0 || t >= T.gridEnd) return 0;
+  let w = sstep((t - T.grid0) / 2);
+  const hold = (a, b) => { if (t > a - 1.5 && t < b + 1.5) w = Math.min(w, t < a ? sstep((a - t) / 1.5) : t > b ? sstep((t - b) / 1.5) : 0); };
+  hold(T.inv0, T.inv1); hold(T.rov0, T.rov1);
+  if (t > T.obs0 - 1 && t < T.obs1 + 1) { const k = t < T.obs0 ? sstep(T.obs0 - t) : t > T.obs1 ? sstep(t - T.obs1) : 0; w = Math.min(w, 0.45 + 0.55 * k); }
+  return Math.min(w, sstep((T.gridEnd - t) / 1.2) * 0.999 + 0.001);
+}
+
+function buildPlan() {
+  const home = [-14, 12];
+  const poly = [[38, 28], [112, 24], [142, 106], [10, 102]];
+  const spacing = 18, footprint = 21.7, alt = 20;
+  const lines = [37, 55, 73, 91].map((y, k) => {
+    const xL = polyEdgeX(poly[0], poly[3], y) + 2, xR = polyEdgeX(poly[1], poly[2], y) - 2;
+    return k % 2 === 0 ? { y, a: [xL, y], b: [xR, y] } : { y, a: [xR, y], b: [xL, y] };
+  });
+  const DT = 0.02, N = Math.ceil(PLAN_T.gridEnd / DT) + 2, W = new Float64Array(N);
+  for (let i = 1; i < N; i++) W[i] = W[i - 1] + speedWeight((i - 0.5) * DT) * DT;
+  const Wend = W[Math.round(PLAN_T.gridEnd / DT)];
+  const sFrac = (t) => { const f = t / DT, i = Math.floor(f); if (i < 0) return 0; if (i >= N - 1) return 1; return Math.min(1, (W[i] + (W[i + 1] - W[i]) * (f - i)) / Wend); };
+  const baseRoute = () => { const r = [home.slice()]; lines.forEach((l) => { r.push(l.a.slice()); r.push(l.b.slice()); }); return r; };
+  let route = baseRoute(), tree = null, detour = null;
+  for (let it = 0; it < 3; it++) {
+    const L = cumLen(route).pop();
+    const sObs = sFrac(PLAN_T.obs0) * L;
+    const r0 = baseRoute(), c0 = cumLen(r0), p = pointAtS(r0, c0, sObs);
+    const a = r0[p.i], b = r0[p.i + 1], dl = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const ux = (b[0] - a[0]) / dl, uy = (b[1] - a[1]) / dl, lx = -uy, ly = ux, c = Math.SQRT1_2;
+    const dC = 7.2; // canopy centre: 3.2 m to edge + 4.0 m radius, bearing 045° rel. nose
+    tree = [p.x + ux * dC * c - lx * dC * c, p.y + uy * dC * c - ly * dC * c];
+    detour = [[p.x, p.y], [p.x + ux * 5 + lx * 6, p.y + uy * 5 + ly * 6], [p.x + ux * 14 + lx * 6, p.y + uy * 14 + ly * 6], [p.x + ux * 20, p.y + uy * 20]];
+    route = r0.slice(0, p.i + 1).concat(detour, r0.slice(p.i + 1));
+  }
+  const cum = cumLen(route), L = cum[cum.length - 1];
+  const lineRanges = [];
+  for (let k = 0, i = 1; i < route.length && k < lines.length; i++) {
+    if (Math.abs(route[i][0] - lines[k].a[0]) < 1e-6 && Math.abs(route[i][1] - lines[k].a[1]) < 1e-6) {
+      for (let j = i + 1; j < route.length; j++) if (Math.abs(route[j][0] - lines[k].b[0]) < 1e-6 && Math.abs(route[j][1] - lines[k].b[1]) < 1e-6) { lineRanges.push([cum[i], cum[j]]); k++; i = j; break; }
+    }
+  }
+  const posAt = (t) => pointAtS(route, cum, sFrac(t) * L);
+  const plan = { home, poly, spacing, footprint, alt, lines, route, cum, L, vBase: L / Wend, sFrac, posAt, lineRanges, tree, detour, areaM2: polyArea(poly) };
+  const end = posAt(PLAN_T.gridEnd);
+  plan.rtl = { from: [end.x, end.y], dist: Math.hypot(end.x - home[0], end.y - home[1]) };
+  plan.rtl.t1 = PLAN_T.gridEnd + 1.5 + plan.rtl.dist / PLAN_T.rtlSpeed;
+  plan.landT = plan.rtl.t1 + 1 + alt / PLAN_T.landRate;
+  // scenario anchor points (scene objects are placed where the drone actually is at those times)
+  const at = (t, dx, dy) => { const q = posAt(t); return [q.x + dx, q.y + dy]; };
+  plan.fire = at(25, -4, -11);
+  plan.s01 = at(45, 3, -6);
+  plan.s03 = at(88, -3, 5);
+  plan.rubble = at(PLAN_T.rov0, 0, 0);
+  const q72 = posAt(72);
+  plan.debris = [[q72.x - 7, 64], [q72.x + 8, 64]];
+  return plan;
+}
+
+/* ---------- synthetic site (offline basemap) built around the plan ---------- */
+function buildSite(plan) {
+  const rnd = mulberry32(20261005);
+  const F = [];
+  const R = (a, b) => a + (b - a) * rnd();
+  // land cover
+  F.push({ kind: 'crop', pts: [[-80, -60], [-30, -60], [-30, -14], [-80, -14]] });
+  F.push({ kind: 'crop', pts: [[-80, 14], [-46, 14], [-46, 86], [-80, 90]] });
+  F.push({ kind: 'field', pts: [[-36, 2], [8, 2], [10, 46], [-36, 50]] });
+  F.push({ kind: 'crop', pts: [[212, 14], [300, 14], [300, 56], [212, 56]] });
+  F.push({ kind: 'crop', pts: [[150, 210], [300, 210], [300, 214], [150, 214]] });
+  F.push({ kind: 'field', pts: [[-80, 196], [80, 204], [130, 200], [130, 214], [-80, 214]] });
+  F.push({ kind: 'field', pts: [[206, -60], [300, -60], [300, -24], [206, -24]] });
+  // river (centre line + width)
+  const rc = [[-90, 186], [-30, 181], [20, 178], [70, 188], [130, 185], [180, 192], [230, 196], [310, 188]];
+  const smoothLine = (pts, n) => { const out = []; for (let i = 0; i < pts.length - 1; i++) { const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)]; for (let k = 0; k < n; k++) { const t = k / n, t2 = t * t, t3 = t2 * t; out.push([0.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3), 0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3)]); } } out.push(pts[pts.length - 1]); return out; };
+  const rcs = smoothLine(rc, 8);
+  const bankL = [], bankR = [];
+  rcs.forEach((p, i) => { const a = rcs[Math.max(0, i - 1)], b = rcs[Math.min(rcs.length - 1, i + 1)]; const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy); const w = 15 + 3 * Math.sin(i * 0.37); bankL.push([p[0] - dy / l * w, p[1] + dx / l * w]); bankR.push([p[0] + dy / l * w, p[1] - dx / l * w]); });
+  const flood = smoothLine([[-90, 172], [-90, 98], [-62, 94], [-36, 100], [-10, 106], [14, 103], [34, 107], [52, 104], [76, 111], [104, 119], [134, 127], [164, 135], [196, 141], [232, 146], [266, 151], [310, 150], [310, 178]], 4);
+  flood.push([310, 180], [-90, 176]);
+  F.push({ kind: 'flood', pts: flood });
+  const waterF = { kind: 'water', pts: bankL.concat(bankR.slice().reverse()), name: 'GOMTI RIVER' };
+  F.push(waterF);
+  // roads
+  const roads = [
+    { kind: 'road', pts: [[-90, -4], [310, -4]], width_m: 9, name: 'Ring Road' },
+    { kind: 'road', pts: [[196, -70], [196, 222]], width_m: 8, name: 'Bridge Road' },
+    { kind: 'road', pts: [[196, 64], [310, 122]], width_m: 6.5, name: '' },
+    { kind: 'lane', pts: [[74, -4], [74, 112]], width_m: 5, name: 'Lane A' },
+    { kind: 'lane', pts: [[-40, 64], [196, 64]], width_m: 5, name: 'Lane B' },
+    { kind: 'lane', pts: [[-40, -4], [-40, 100]], width_m: 5, name: '' },
+    { kind: 'lane', pts: [[124, -4], [134, -70]], width_m: 4.5, name: '' },
+    { kind: 'lane', pts: [[150, 64], [150, 132]], width_m: 4.5, name: '' }
+  ];
+  roads.forEach((r) => F.push(r));
+  F.push({ kind: 'bridge', pts: [[196, 158], [196, 212]], width_m: 9 });
+  // buildings along roads
+  const blds = [];
+  const keep = [{ p: plan.s01, r: 9 }, { p: plan.s03, r: 8 }, { p: plan.rubble, r: 13 }, { p: plan.fire, r: 9 }, { p: plan.tree, r: 6 }, { p: plan.home, r: 16 }, { p: [268, -4], r: 10 }];
+  const fieldsAvoid = F.filter((f) => f.kind === 'crop' || f.kind === 'field');
+  const okSpot = (cx, cy, rad, h) => {
+    if (cx < -88 || cx > 308 || cy < -68 || cy > 212) return false;
+    for (const k of keep) if (Math.hypot(cx - k.p[0], cy - k.p[1]) < k.r + rad) return false;
+    for (const r of roads) if (distPolyline(cx, cy, r.pts) < r.width_m / 2 + rad * 0.72 + 1) return false;
+    for (const f of fieldsAvoid) if (pointInPoly(cx, cy, f.pts)) return false;
+    if (pointInPoly(cx, cy, waterF.pts)) return false; // river
+    for (const b of blds) if (Math.hypot(cx - b.cx, cy - b.cy) < (rad + b.rad) * 0.82) return false;
+    return true;
+  };
+  const addRect = (cx, cy, w, d, ang, extra) => {
+    const c = Math.cos(ang), s = Math.sin(ang), hw = w / 2, hd = d / 2;
+    const pts = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([u, v]) => [cx + u * c - v * s, cy + u * s + v * c]);
+    const b = Object.assign({ kind: 'building', pts, cx, cy, rad: Math.hypot(w, d) / 2, h_m: +R(5, 10).toFixed(1), tone: Math.floor(rnd() * 6) }, extra || {});
+    blds.push(b); return b;
+  };
+  for (const r of roads) {
+    for (let i = 1; i < r.pts.length; i++) {
+      const a = r.pts[i - 1], b = r.pts[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, nx = -uy, ny = ux, ang = Math.atan2(uy, ux);
+      for (const side of [1, -1]) {
+        let s = R(2, 6);
+        while (s < L - 4) {
+          const w = R(7, 13), d = R(7, 12), set = r.width_m / 2 + R(2, 4) + d / 2;
+          const cx = a[0] + ux * (s + w / 2) + nx * set * side, cy = a[1] + uy * (s + w / 2) + ny * set * side;
+          if (rnd() > 0.16 && okSpot(cx, cy, Math.hypot(w, d) / 2, 0)) addRect(cx, cy, w, d, ang);
+          s += w + R(1.5, 5);
+          // second row behind
+          if (rnd() < 0.35) { const d2 = R(6, 10), cx2 = cx + nx * side * (d / 2 + d2 / 2 + R(2, 4)), cy2 = cy + ny * side * (d / 2 + d2 / 2 + R(2, 4)); if (okSpot(cx2, cy2, Math.hypot(w, d2) / 2, 0)) addRect(cx2, cy2, w * R(0.7, 1), d2, ang); }
+        }
+      }
+    }
+  }
+  // burning building and the collapsed building
+  addRect(plan.fire[0] - 1, plan.fire[1] - 1, 11, 9, 0, { burning: true, h_m: 7.5, tone: 2 });
+  const col = { kind: 'collapsed', cx: plan.rubble[0], cy: plan.rubble[1] - 1.5, w: 15, d: 11 };
+  col.pts = [[col.cx - 7.5, col.cy - 5.5], [col.cx + 7.5, col.cy - 5.5], [col.cx + 7.5, col.cy + 5.5], [col.cx - 7.5, col.cy + 5.5]];
+  blds.forEach((b) => { delete b.rad; F.push(b); });
+  F.push(col);
+  // trees
+  F.push({ kind: 'tree', x: plan.tree[0], y: plan.tree[1], r_m: 4, h_m: 22, big: true });
+  let tries = 0, nt = 0;
+  while (nt < 95 && tries < 3000) {
+    tries++;
+    const x = R(-88, 306), y = R(-66, 175), r = R(1.6, 3.4);
+    if (pointInPoly(x, y, F.find((f) => f.kind === 'water').pts)) continue;
+    let bad = false;
+    for (const rd of roads) if (distPolyline(x, y, rd.pts) < rd.width_m / 2 + r + 0.5) { bad = true; break; }
+    if (bad) continue;
+    for (const b of blds) if (b.cx != null && Math.hypot(x - b.cx, y - b.cy) < r + 7) { bad = true; break; }
+    if (bad) continue;
+    for (const k of keep) if (Math.hypot(x - k.p[0], y - k.p[1]) < k.r + r) { bad = true; break; }
+    if (bad) continue;
+    if (Math.hypot(x - col.cx, y - col.cy) < 14) continue;
+    F.push({ kind: 'tree', x, y, r_m: r, h_m: +R(6, 14).toFixed(1) }); nt++;
+  }
+  F.push({ kind: 'pad', x: plan.home[0], y: plan.home[1] });
+  // labels
+  F.push({ kind: 'label', x: -8, y: 190, text: 'GOMTI RIVER', cls: 'water', rot: -4 });
+  F.push({ kind: 'label', x: 236, y: -1.2, text: 'RING ROAD', cls: 'road' });
+  F.push({ kind: 'label', x: 199.5, y: 30, text: 'BRIDGE ROAD', cls: 'road', rot: -90 });
+  F.push({ kind: 'label', x: -60, y: 66.5, text: 'LANE B', cls: 'road' });
+  F.push({ kind: 'label', x: 76.6, y: 4, text: 'LANE A', cls: 'road', rot: -90 });
+  F.push({ kind: 'label', x: -64, y: 136, text: 'FLOODED (pre-mission survey 13:10 IST)', cls: 'flood' });
+  return F;
+}
+
+class SimSource {
+  constructor() {
+    this.speed = +(Q.get('speed') || 1);
+    this.pageBase = Date.UTC(2026, 9, 5, 9, 0, 41); // 14:30:41 IST
+    this.perf0 = performance.now();
+    this.paused = false;
+    this.reset();
+  }
+  get label() { return 'src: sim · scripted mission M-07'; }
+  emit(type, data) { ingest({ type, data }); }
+  nowMs() { return this.started ? this.startMs + this.t * 1000 : this.pageBase + (performance.now() - this.perf0); }
+  missionTime() { return this.started ? this.t : 0; }
+  reset() {
+    this.plan = buildPlan();
+    WORLD = this.plan;
+    this.siteF = buildSite(this.plan);
+    this.t = 0; this.started = false; this.override = null; this.fired = new Set();
+    this.hdg = 64; this.lastPos = null; this.evSeq = 0; this.queue = 0; this.qAcc = 0; this.syncing = false;
+    this.batPct = 98.6; this.usedMah = 140; this.lastSlow = -1; this.lastObs = -1; this.lastRad = 0; this.radPhase = 0;
+    this.rnd = mulberry32(99); this.fusionMode = 'balanced'; this.wifiOff = false; this.landed = false;
+    this.rover = { state: 'DOCKED', tether: 0 }; this.hits = {}; this.investigating = null;
+    this.emit('reset', {});
+    const P = this.plan, ll = (p) => GEO.ll(p[0], p[1]);
+    this.emit('mission', {
+      id: 'M-07', name: 'Flood SAR – Sector 3', home: { lat: GEO.lat0, lon: GEO.lon0, amsl: GEO.amsl0 },
+      polygon: P.poly.map(ll), lines: P.lines.map((l) => [ll(l.a), ll(l.b)]),
+      alt_m: P.alt, spacing_m: P.spacing, footprint_m: P.footprint, area_ha: P.areaM2 / 10000, start_utc_ms: null
+    });
+    this.emit('site', { features: this.siteF.map((f) => { const g = Object.assign({}, f); if (f.pts) { g.coords = f.pts.map(ll); delete g.pts; } if (f.x != null) { const q = ll([f.x, f.y]); g.lat = q[0]; g.lon = q[1]; delete g.x; delete g.y; } return g; }) });
+    // hazards known before take-off (offline map layers)
+    const flood = this.siteF.find((f) => f.kind === 'flood');
+    this.emit('hazard', { hazard_id: 'H-01', type: 'flood', shape: 'polygon', coords: flood.pts.map(ll), source: 'offline_map' });
+    this.emit('hazard', { hazard_id: 'H-02', type: 'powerline', shape: 'line', coords: [[150, -70], [166, 70], [178, 222]].map(ll), source: 'offline_map', note: '11 kV' });
+    this.ground = 31.2;
+    this.emitTelemetry(0, 0);
+    this.log('MISSION', 'Mission M-07 loaded · Sector 3 · ' + (P.areaM2 / 10000).toFixed(2) + ' ha · 4 lines · spacing 18.0 m · alt 20.0 m');
+    this.log('MAP', 'Offline layers: H-01 flood extent, H-02 11 kV line');
+    this.log('PX4', 'Pre-arm checks passed · GPS 3D 16 sats · EKF2 OK');
+  }
+  start() { if (this.started) return; this.started = true; this.startMs = this.nowMsPre(); this.emit('mission', { start_utc_ms: this.startMs }); }
+  nowMsPre() { return this.pageBase + (performance.now() - this.perf0); }
+  togglePause() { this.paused = !this.paused; }
+  log(src, msg, level) { this.emit('log', { ts_ms: this.nowMs(), src, msg, level: level || 'info' }); }
+  mark(label, sev) { this.emit('mark', { t: this.t, label, sev }); }
+  send(cmd) {
+    if (cmd.cmd === 'ack') { this.emit('ack', { event_id: cmd.event_id, operator: cmd.operator, ts_ms: this.nowMs() }); this.log('OPS', cmd.event_id + ' acknowledged by ' + cmd.operator, 'ok'); return; }
+    if (!this.started || this.landed) { this.log('GCS', 'Command ' + cmd.cmd.toUpperCase() + ' rejected · vehicle not airborne', 'warn'); return; }
+    if (this.override) return;
+    const k = this.kin(this.t);
+    if (cmd.cmd === 'rtl') { this.override = { kind: 'rtl', t0: this.t, x0: k.x, y0: k.y, alt0: k.alt }; this.log('PX4', 'Operator RTL · return alt 20.0 m', 'warn'); this.mark('Operator RTL', 'R'); }
+    if (cmd.cmd === 'abort') { this.override = { kind: 'land', t0: this.t, x0: k.x, y0: k.y, alt0: k.alt }; this.log('PX4', 'ABORT · land in place', 'error'); this.mark('ABORT', 'R'); }
+    if (this.rover.state !== 'DOCKED') this.log('WINCH', 'Emergency retract SR-1', 'warn');
+  }
+  /* ---- deterministic kinematics ---- */
+  kin(t) {
+    const P = this.plan, T = PLAN_T, o = this.override;
+    if (o && t >= o.t0) return this.kinOverride(t, o);
+    if (t < T.climb0) return { x: P.home[0], y: P.home[1], alt: 0, mode: 'TAKEOFF', px4: 'AUTO.TAKEOFF' };
+    if (t < T.grid0) { const a = 20 * sstep((t - T.climb0) / (T.grid0 - T.climb0 - 0.4)); return { x: P.home[0], y: P.home[1], alt: a, mode: 'TAKEOFF', px4: 'AUTO.TAKEOFF' }; }
+    if (t < T.gridEnd) {
+      const p = P.posAt(t);
+      let alt = 20, mode = 'MISSION';
+      if (t >= T.inv0 && t < T.inv1) mode = 'INVESTIGATE';
+      if (t >= ROV_T.desc0 && t < ROV_T.climb1) {
+        mode = 'ROVER DEPLOY';
+        if (t < ROV_T.desc1) alt = lerp(20, 8, sstep((t - ROV_T.desc0) / (ROV_T.desc1 - ROV_T.desc0)));
+        else if (t < ROV_T.ret1) alt = 8;
+        else alt = lerp(8, 20, sstep((t - ROV_T.ret1) / (ROV_T.climb1 - ROV_T.ret1)));
+      }
+      return { x: p.x, y: p.y, alt, mode, px4: 'OFFBOARD' };
+    }
+    const r = P.rtl, t1 = r.t1;
+    if (t < t1) { const f = sstep((t - T.gridEnd) / (t1 - T.gridEnd)); return { x: lerp(r.from[0], P.home[0], f), y: lerp(r.from[1], P.home[1], f), alt: 20, mode: 'RTL', px4: 'AUTO.RTL' }; }
+    if (t < P.landT) { const f = (t - t1 - 1) / (P.landT - t1 - 1); return { x: P.home[0], y: P.home[1], alt: 20 * (1 - sstep(clamp(f, 0, 1)) ), mode: 'RTL', px4: t < t1 + 1 ? 'AUTO.RTL' : 'AUTO.LAND' }; }
+    return { x: P.home[0], y: P.home[1], alt: 0, mode: 'LANDED', px4: 'AUTO.LAND' };
+  }
+  kinOverride(t, o) {
+    const P = this.plan, dt = t - o.t0;
+    if (o.kind === 'land') { const a = Math.max(0, o.alt0 - dt * 1.5); return { x: o.x0, y: o.y0, alt: a, mode: a > 0 ? 'LAND' : 'LANDED', px4: 'AUTO.LAND' }; }
+    const climbT = Math.max(0, (20 - o.alt0) / 2.5);
+    if (dt < climbT) return { x: o.x0, y: o.y0, alt: lerp(o.alt0, 20, dt / climbT), mode: 'RTL', px4: 'AUTO.RTL' };
+    const dist = Math.hypot(P.home[0] - o.x0, P.home[1] - o.y0), tt = dist / PLAN_T.rtlSpeed + 1;
+    if (dt < climbT + tt) { const f = sstep((dt - climbT) / tt); return { x: lerp(o.x0, P.home[0], f), y: lerp(o.y0, P.home[1], f), alt: 20, mode: 'RTL', px4: 'AUTO.RTL' }; }
+    const a = Math.max(0, 20 - (dt - climbT - tt) * PLAN_T.landRate);
+    return { x: P.home[0], y: P.home[1], alt: a, mode: a > 0 ? 'RTL' : 'LANDED', px4: 'AUTO.LAND' };
+  }
+  update(dtReal) {
+    if (!this.started || this.paused) return;
+    let dt = dtReal * this.speed;
+    while (dt > 0) { const step = Math.min(dt, 1 / 30); this.step(step); dt -= step; }
+  }
+  seek(target) { this.start(); while (this.t < target) this.step(1 / 30); }
+  step(dt) {
+    this.t += dt;
+    const t = this.t;
+    this.script(t);
+    this.emitTelemetry(t, dt);
+  }
+  groundTemp(t) { return 31.2 + 2.6 * sstep((t - 45) / 30) + 0.06 * vnoise(t * 0.3, 11); }
+  emitTelemetry(t, dt) {
+    const P = this.plan, k = this.kin(t), kp = this.kin(Math.max(0, t - 0.25)), kn = this.kin(t + 0.25);
+    const dx = kn.x - kp.x, dy = kn.y - kp.y, dist = Math.hypot(dx, dy);
+    if (dist > 0.08) { const target = Math.atan2(dx, dy) / DEG; let d = ((target - this.hdg + 540) % 360) - 180; this.hdg = (this.hdg + d * Math.min(1, dt * 4) + 360) % 360; }
+    const air = k.alt > 0.3;
+    const gs = this.started ? dist / 0.5 : 0;
+    const vs = this.started ? (kn.alt - kp.alt) / 0.5 : 0;
+    const altN = air ? k.alt + 0.16 * vnoise(t * 0.9, 1) + 0.07 * vnoise(t * 2.7, 2) : 0;
+    const ll = GEO.ll(k.x, k.y);
+    const armed = this.started && !this.landed;
+    this.emit('status', {
+      mission_time_s: t, mode: this.started ? k.mode : 'STANDBY', px4_mode: this.started ? k.px4 : 'HOLD', armed,
+      lat: ll[0], lon: ll[1], alt_agl: Math.max(0, altN), alt_amsl: GEO.amsl0 + Math.max(0, altN) + 0.12 * vnoise(t * 0.5, 3),
+      gs: air ? Math.max(0, gs + 0.07 * vnoise(t * 2.1, 4)) : 0, vs: air ? vs + 0.05 * vnoise(t * 1.7, 5) : 0, hdg: this.hdg,
+      dist_home: Math.hypot(k.x - P.home[0], k.y - P.home[1]),
+      gps: { fix: '3D', sats: clamp(Math.round(15.6 + 1.6 * vnoise(t * 0.035, 7)), 14, 17), hdop: +(0.72 + 0.1 * vnoise(t * 0.05, 8)).toFixed(2) }
+    });
+    if (k.mode === 'LANDED' && this.started && !this.landed && t > 20) { this.landed = true; }
+    // battery
+    let amps = 0.4;
+    if (armed) { amps = air ? 31.5 : 3.2; if (vs > 0.5) amps = 38; if (vs < -0.5) amps = 25.5; if (gs > 3) amps = 33.4; if (k.mode === 'ROVER DEPLOY') amps += 1.6; amps += 0.8 * vnoise(t * 1.3, 9); }
+    this.batPct -= amps * dt / 3600 / 10 * 100; this.usedMah += amps * dt / 3.6;
+    const ocv = 3.5 + 0.69 * Math.pow(this.batPct / 100, 0.8);
+    this.emit('battery', { v: 6 * ocv - amps * 0.018, pct: this.batPct, a: amps, remaining_s: air ? Math.max(0, (this.batPct - 20) / 100 * 10 / 33 * 3600) : null, cell_min: ocv - amps * 0.0032 - 0.012, used_mah: this.usedMah });
+    // coverage (every frame)
+    let cov = 0, tot = 0, line = 0;
+    const s = this.override ? this.covS || 0 : (t >= PLAN_T.grid0 ? P.sFrac(Math.min(t, PLAN_T.gridEnd)) * P.L : 0);
+    if (!this.override) this.covS = s;
+    P.lineRanges.forEach((r, i) => { tot += r[1] - r[0]; cov += clamp(s - r[0], 0, r[1] - r[0]); if (s >= r[0]) line = i + 1; });
+    const cf = tot ? cov / tot : 0;
+    this.emit('progress', { coverage: cf * 100, line, lines: 4, covered_ha: cf * P.areaM2 / 10000, dist_m: s });
+    if (t - this.lastSlow < 0.5 && dt > 0) return this.emitFast(t, k, air);
+    this.lastSlow = t;
+    const warm = 1 - Math.exp(-t / 140), rov = k.mode === 'ROVER DEPLOY';
+    this.emit('compute', {
+      vision: { cpu: Math.round(this.started ? 63 + 6 * vnoise(t * 0.4, 21) : 19), temp: +(this.started ? 56 + 10 * warm + 0.7 * vnoise(t * 0.2, 22) : 52).toFixed(1), fps: this.started ? Math.round(23 + 0.8 * vnoise(t * 0.6, 23)) : 0 },
+      nav: { cpu: Math.round(this.started ? 44 + 5 * vnoise(t * 0.5, 24) + (t > 92 && t < 103 ? 14 : 0) : 22), temp: +(this.started ? 57 + 6 * warm + 0.5 * vnoise(t * 0.2, 25) : 51).toFixed(1) },
+      mission: { cpu: Math.round(this.started ? 24 + 4 * vnoise(t * 0.5, 26) + (rov ? 15 : 0) : 9), temp: +(this.started ? 55 + 4 * warm + 0.4 * vnoise(t * 0.2, 27) : 49).toFixed(1) }
+    });
+    const flowStby = !air || k.alt > 15;
+    this.emit('sensors', {
+      rgb: { st: 'ok', rate: '30 fps' }, thermal: { st: 'ok', rate: '8.7 Hz' }, depth: { st: 'ok', rate: '15 fps' }, lidar: { st: 'ok', rate: '10 Hz' },
+      range: { st: 'ok', rate: air ? k.alt.toFixed(1) + ' m' : '0.1 m' }, flow: { st: flowStby ? 'stby' : 'ok', rate: flowStby ? 'STBY' : 'q 172' }
+    });
+    const bg = this.groundTemp(t), contrast = 6.1 - 2.6 * sstep((t - 45) / 30) + 0.05 * vnoise(t * 0.4, 12);
+    this.ground = bg;
+    this.emit('fusion', { mode: this.fusionMode, bg_c: bg, contrast_c: contrast, w_rgb: this.fusionMode === 'rgb_led' ? 0.8 : 0.5, w_th: this.fusionMode === 'rgb_led' ? 0.2 : 0.5 });
+    // links
+    const dh = Math.hypot(k.x - P.home[0], k.y - P.home[1]) + 5;
+    const sik = -55 - 20 * Math.log10(dh / 5) + 1.5 * vnoise(t * 0.7, 31);
+    const lora = -63 - 20 * Math.log10(dh / 5) + 1.2 * vnoise(t * 0.5, 32);
+    // store-and-forward queue
+    if (this.wifiOff && this.started) { this.qAcc += 0.5; if (this.qAcc >= 6) { this.qAcc = 0; this.queue++; if (this.queue % 2 === 0) this.log('COMMS', 'store-and-forward queue: ' + this.queue + ' (track + telemetry chunk)'); } }
+    if (this.syncing) { this.queue = Math.max(0, this.queue - 2); if (this.queue === 0) { this.syncing = false; this.log('COMMS', 'Sync complete · queue: 0 · 2.4 MB uploaded', 'ok'); } }
+    this.emit('links', { sik: { st: 'ok', rssi: Math.round(sik) }, lora: { st: 'ok', rssi: Math.round(lora), snr: 7 }, wifi: this.wifiOff ? { st: 'off', rssi: null } : { st: 'ok', rssi: Math.round(-57 - 0.06 * dh + 2 * vnoise(t * 0.3, 33)) }, queue: this.queue });
+    this.emitFast(t, k, air);
+  }
+  emitFast(t, k, air) {
+    // obstacles (10 Hz)
+    if (t - this.lastObs >= 0.1 || !this.started) { this.lastObs = t; this.emit('obstacles', { sectors: this.lidar(k), max_m: 12 }); }
+    this.emitDetections(t, k, air);
+    this.emitRover(t, k);
+  }
+  lidar(k) {
+    const out = new Array(72).fill(12), alt = k.alt;
+    if (alt < 1) return out;
+    const objs = [];
+    for (const f of this.siteF) {
+      if (f.kind === 'tree' && f.h_m > alt - 1.5 && Math.hypot(f.x - k.x, f.y - k.y) < 12 + f.r_m) objs.push(f);
+      if ((f.kind === 'building') && f.h_m > alt - 1.5 && Math.hypot(f.cx - k.x, f.cy - k.y) < 22) objs.push(f);
+    }
+    if (!objs.length) return out;
+    for (let i = 0; i < 72; i++) {
+      const a = (this.hdg + i * 5) * DEG, ux = Math.sin(a), uy = Math.cos(a);
+      let best = 12;
+      for (const o of objs) {
+        if (o.kind === 'tree') {
+          const cx = o.x - k.x, cy = o.y - k.y, b = cx * ux + cy * uy, c = cx * cx + cy * cy - o.r_m * o.r_m, disc = b * b - c;
+          if (disc >= 0) { const d = b - Math.sqrt(disc); if (d > 0 && d < best) best = d; }
+        } else {
+          const p = o.pts;
+          for (let j = 0, m = p.length - 1; j < p.length; m = j++) {
+            const ax = p[m][0] - k.x, ay = p[m][1] - k.y, bx = p[j][0] - k.x, by = p[j][1] - k.y, ex = bx - ax, ey = by - ay;
+            const den = ux * ey - uy * ex; if (Math.abs(den) < 1e-9) continue;
+            const tt = (ax * ey - ay * ex) / den, uu = (ax * uy - ay * ux) / den;
+            if (tt > 0 && uu >= 0 && uu <= 1 && tt < best) best = tt;
+          }
+        }
+      }
+      out[i] = best < 12 ? +(best + 0.03 * gauss(this.rnd)).toFixed(2) : 12;
+    }
+    return out;
+  }
+  /* ---- simulated detector output (what the Vision Pi would publish) ---- */
+  emitDetections(t, k, air) {
+    const P = this.plan, h = Math.max(2.5, k.alt), hd = this.hdg * DEG;
+    const cams = { rgb: { w: 1280, h: 720, fw: 2 * h * Math.tan(33 * DEG) }, thermal: { w: 160, h: 120, fw: 2 * h * Math.tan(28.5 * DEG) } };
+    const targets = [];
+    const crossover = this.fusionMode === 'rgb_led';
+    if (this.started && air) {
+      if (t > 23) targets.push({ p: P.fire, sz: 9, cls: 'fire', rgb: 0.91, th: 0.93, from: 23.6 });
+      if (t > 43.6) targets.push({ p: P.s01, sz: 2.2, cls: 'person', rgb: t < 45 ? 0.58 : 0.82, th: crossover ? 0.26 : 0.79, from: 43.6 });
+      if (t > 86.8) targets.push({ p: P.s03, sz: 1.6, cls: 'person', rgb: 0.88, th: 0.24, from: 86.8 });
+      if (t > 106.5 && t < ROV_T.desc1 + 1) targets.push({ p: P.rubble, sz: 3.2, cls: 'rubble_gap', rgb: 0.74, th: 0, from: 106.5 });
+      if (t > 70) targets.push({ p: [(P.debris[0][0] + P.debris[1][0]) / 2, 64], sz: 12, cls: 'debris', rgb: 0.77, th: 0, from: 70.5, hw: 15, hh: 5 });
+    }
+    for (const cam of ['rgb', 'thermal']) {
+      const c = cams[cam], ppm = c.w / c.fw, boxes = [];
+      for (const g of targets) {
+        if (t < g.from) continue;
+        const conf = cam === 'rgb' ? g.rgb : g.th;
+        if (conf < 0.3) continue;
+        const dx = g.p[0] - k.x, dy = g.p[1] - k.y;
+        const fwd = dx * Math.sin(hd) + dy * Math.cos(hd), rgt = dx * Math.cos(hd) - dy * Math.sin(hd);
+        const u = c.w / 2 + rgt * ppm, v = c.h / 2 - fwd * ppm;
+        const bw = (g.hw || g.sz) * ppm, bh = (g.hh || g.sz) * ppm;
+        if (u + bw / 2 < 0 || u - bw / 2 > c.w || v + bh / 2 < 0 || v - bh / 2 > c.h) continue;
+        const jit = 0.01 * vnoise(t * 3 + g.p[0], 40);
+        boxes.push({ x: u - bw / 2, y: v - bh / 2, w: bw, h: bh, cls: g.cls, conf: +clamp(conf + jit, 0, 0.99).toFixed(2) });
+      }
+      this.emit('detections', { cam, w: c.w, h: c.h, boxes });
+    }
+  }
+  emitRover(t, k) {
+    const R = ROV_T; let st = 'DOCKED', tether = 0, winch = 0, tension = 0;
+    const active = !this.override && t >= R.low0 && t < R.ret1;
+    if (active) {
+      if (t < R.low1) { st = 'LOWERING'; tether = 6.5 * (t - R.low0) / (R.low1 - R.low0); winch = 0.81; tension = 3.4; }
+      else if (t < R.scan0) { st = 'ON GROUND'; tether = 6.5 + 1.5 * (t - R.gnd) / (R.scan0 - R.gnd) * 0; winch = 0; tension = 0.3; }
+      else if (t < R.scan1) { st = 'SCANNING'; tether = 6.5; tension = 0.3; }
+      else { st = 'RETRIEVING'; tether = 6.5 * (1 - (t - R.scan1) / (R.ret1 - R.scan1)); winch = -0.93; tension = 3.6; }
+    }
+    if (this.override && this.rover.state !== 'DOCKED') { st = 'RETRIEVING'; this.rover.tether = Math.max(0, this.rover.tether - 0.05); tether = this.rover.tether; winch = -1.4; tension = 3.6; if (tether <= 0) st = 'DOCKED'; }
+    else this.rover.tether = tether;
+    this.rover.state = st;
+    const scanning = st === 'SCANNING', detected = t >= R.hit && !this.override && t < 1e9 && this.fired.has('s02');
+    const radar = { state: scanning ? 'scanning' : st === 'ON GROUND' ? 'settling' : (this.fired.has('s02') ? 'done' : 'idle'), bin_m: scanning || st === 'ON GROUND' ? 1.9 : null, bpm: detected ? 16 : null, conf: detected ? 0.78 : null, detected };
+    this.emit('rover', { state: st, tether_m: tether, winch_mps: winch, tension_n: tension + (tension ? 0.15 * vnoise(t * 2, 50) : 0), batt_v: 8.21 - (t > R.low0 ? Math.min(0.12, (t - R.low0) * 0.002) : 0), radar });
+    // radar slow-time samples at 17 Hz while on ground / scanning
+    if (st === 'ON GROUND' || scanning) {
+      const fs = 17, need = Math.floor((t - R.gnd) * fs) - this.lastRad;
+      if (need > 0) {
+        const samples = [];
+        for (let i = 0; i < need; i++) {
+          const ts = R.gnd + (this.lastRad + i) / fs;
+          let v;
+          if (ts < R.scan0) v = 0.7 * gauss(this.rnd) + 2.0 * Math.sin(ts * 3.1) * Math.sin(ts * 0.9);           // motion artefacts while driving
+          else { const amp = 1.0 * sstep((ts - R.scan0) / 3); v = amp * Math.sin(2 * Math.PI * (16 / 60) * ts + 0.4) + 0.22 * Math.sin(2 * Math.PI * 0.035 * ts) + 0.07 * Math.sin(2 * Math.PI * 1.15 * ts) + 0.11 * gauss(this.rnd); }
+          samples.push(+v.toFixed(3));
+        }
+        this.lastRad += need;
+        this.emit('radar', { fs, samples });
+      }
+    } else if (st === 'DOCKED') this.lastRad = 0;
+  }
+  /* ---- the scripted scenario ---- */
+  once(key, t, at, fn) { if (t >= at && !this.fired.has(key)) { this.fired.add(key); fn.call(this); } }
+  nextId() { this.evSeq++; return 'G-' + pad(this.evSeq, 4); }
+  nearby(x, y) {
+    const out = [];
+    for (const h of S.hazards) {
+      let d = null;
+      if (h.shape === 'circle') d = Math.max(0, Math.hypot(x - h.x, y - h.y) - h.radius_m);
+      else if (h.shape === 'polygon') d = pointInPoly(x, y, h.pts) ? 0 : distPolyEdge(x, y, h.pts);
+      else if (h.shape === 'line') d = distPolyline(x, y, h.pts);
+      if (d != null && d <= 60) out.push({ type: h.type, hazard_id: h.hazard_id, dist_m: Math.round(d) });
+    }
+    return out.sort((a, b) => a.dist_m - b.dist_m);
+  }
+  raiseTriage(tri, near) { const order = ['GREEN', 'YELLOW', 'RED']; if (near.some((n) => n.dist_m < 30 && n.type !== 'powerline')) return order[Math.min(2, order.indexOf(tri) + 1)]; return tri; }
+  personEvent(label, p, triage, conf, sources, note, err) {
+    const id = this.nextId(), ll = GEO.ll(p[0], p[1]), near = this.nearby(p[0], p[1]);
+    const tri = this.raiseTriage(triage, near);
+    const lora = tri !== 'GREEN';
+    const via = lora ? 'LoRa' : (this.wifiOff ? 'SiK' : 'Wi-Fi');
+    this.emit('event', {
+      event_id: id, label, type: 'person', time_utc: new Date(this.nowMs()).toISOString().replace(/\.\d+Z$/, 'Z'), ts_ms: this.nowMs(), mission_t: this.t,
+      lat: +ll[0].toFixed(6), lon: +ll[1].toFixed(6), error_m: err, confidence: conf, sources, triage: tri, nearby_hazards: near,
+      snapshot: 'img/' + id + '_rgb.jpg', thermal: 'img/' + id + '_th.png', mission_id: 'M-07', via, snap: this.wifiOff ? 'queued' : 'synced', note
+    });
+    if (lora) this.log('LoRa', 'TX ' + id + ' (' + label + ' ' + tri + ') 24 B · ACK ' + (0.32 + this.rnd() * 0.15).toFixed(2) + ' s', 'ok');
+    else this.log(via === 'SiK' ? 'SiK' : 'COMMS', id + ' (' + label + ') sent via ' + via + ' (GREEN · not on LoRa)');
+    if (this.wifiOff) { this.queue += 2; this.log('COMMS', 'snapshot ' + id + ' queued · store-and-forward queue: ' + this.queue, 'warn'); }
+    return { id, tri };
+  }
+  script(t) {
+    const P = this.plan;
+    if (this.override) {
+      this.once('ovland', t, this.override.t0 + 0.1, () => { });
+      if (this.kin(t).mode === 'LANDED') this.once('landedO', t, 0, () => { this.log('PX4', 'Landed · disarmed', 'ok'); this.mark('Landed', 'N'); this.emit('end', { t }); });
+      this.wifiScript(t);
+      return;
+    }
+    this.once('start', t, 0, () => { this.log('PX4', 'Armed · AUTO.TAKEOFF · target 20.0 m', 'ok'); this.log('MISSION', 'Mission start · grid search 4 lines · speed 5.4 m/s'); this.mark('Takeoff', 'B'); });
+    this.once('lora0', t, 0.6, () => this.log('LoRa', 'Heartbeat · SF9 · RSSI ' + S.links.lora.rssi + ' dBm · bat ' + Math.round(this.batPct) + ' %'));
+    this.once('alt', t, PLAN_T.grid0, () => { this.log('NAV', 'Alt 20.0 m (rangefinder) · OFFBOARD · grid line 1/4'); });
+    // line completions
+    P.lineRanges.forEach((r, i) => {
+      if (i < 3) { const tt = this.timeForS(r[1]); this.once('line' + i, t, tt, () => this.log('NAV', 'Line ' + (i + 1) + '/4 complete · turn to line ' + (i + 2) + '/4')); }
+    });
+    this.once('smoke', t, 23.6, () => this.log('AI', 'smoke 0.64 rgb · tracking (3 frames)'));
+    this.once('fire', t, 25, () => {
+      const id = this.nextId(), ll = GEO.ll(P.fire[0], P.fire[1]);
+      this.emit('hazard', { hazard_id: 'H-03', type: 'fire', shape: 'circle', lat: ll[0], lon: ll[1], radius_m: 12, source: 'detected', event_id: id });
+      this.emit('event', { event_id: id, label: 'H-03', type: 'fire', time_utc: new Date(this.nowMs()).toISOString().replace(/\.\d+Z$/, 'Z'), ts_ms: this.nowMs(), mission_t: t, lat: +ll[0].toFixed(6), lon: +ll[1].toFixed(6), error_m: 4.0, confidence: 0.91, sources: ['rgb', 'thermal'], triage: 'HAZARD', nearby_hazards: [], snapshot: 'img/' + id + '_rgb.jpg', thermal: 'img/' + id + '_th.png', mission_id: 'M-07', via: 'LoRa', snap: 'synced', note: 'hotspot 412 °C · zone r 12 m' });
+      this.log('AI', 'fire 0.91 fused (rgb+thermal 412 °C) → H-03 zone r 12 m');
+      this.log('LoRa', 'TX ' + id + ' (H-03 fire) 24 B · ACK 0.36 s', 'ok');
+      this.log('MAP', 'Safe route updated (A*) · avoiding H-03 (r 12 m + 4 m margin)');
+      this.mark('H-03 Fire', 'H');
+    });
+    this.once('p1', t, 43.6, () => this.log('AI', 'person 0.58 rgb · confirming with thermal'));
+    this.once('s01', t, PLAN_T.inv0, () => {
+      this.log('AI', 'person 0.82 fused (rgb+thermal)');
+      const r = this.personEvent('S-01', P.s01, 'YELLOW', 0.82, ['rgb', 'thermal'], 'still >10 s · thermal max 34.6 °C', 3.5);
+      this.log('TRIAGE', 'S-01 ' + r.tri + ' · no movement 10 s · body heat present');
+      this.log('MISSION', 'INVESTIGATE S-01 · hold 7 s · capture snapshots');
+      this.mark('S-01', r.tri[0]);
+    });
+    this.once('inv1', t, PLAN_T.inv1, () => this.log('MISSION', 'Investigate complete · resume grid line 2/4'));
+    this.once('fus', t, 65, () => {
+      this.fusionMode = 'rgb_led';
+      this.log('FUSION', 'bg ' + this.groundTemp(t).toFixed(1) + ' °C > 33.0 · contrast ' + (6.1 - 2.6 * sstep((t - 45) / 30)).toFixed(1) + ' °C → RGB-led (w_rgb 0.8 / w_th 0.2)', 'warn');
+      this.mark('RGB-led', 'Y');
+    });
+    this.once('debris', t, 72, () => {
+      const id = this.nextId(), c = [(P.debris[0][0] + P.debris[1][0]) / 2, 64], ll = GEO.ll(c[0], c[1]);
+      this.emit('hazard', { hazard_id: 'H-04', type: 'debris', shape: 'line', coords: P.debris.map((p) => GEO.ll(p[0], p[1])), source: 'detected', event_id: id });
+      this.emit('event', { event_id: id, label: 'H-04', type: 'debris', time_utc: new Date(this.nowMs()).toISOString().replace(/\.\d+Z$/, 'Z'), ts_ms: this.nowMs(), mission_t: t, lat: +ll[0].toFixed(6), lon: +ll[1].toFixed(6), error_m: 4.5, confidence: 0.77, sources: ['rgb'], triage: 'HAZARD', nearby_hazards: [], snapshot: 'img/' + id + '_rgb.jpg', thermal: null, mission_id: 'M-07', via: 'Wi-Fi', snap: 'synced', note: 'Lane B blocked · 15 m' });
+      this.log('AI', 'debris 0.77 on Lane B → H-04 road blocked (15 m)');
+      this.log('MAP', 'Safe route updated (A*) · Lane B west of ' + Math.round(P.debris[0][0]) + ' m closed');
+      this.mark('H-04 Debris', 'H');
+    });
+    this.wifiScript(t);
+    this.once('p3', t, 86.8, () => this.log('AI', 'person 0.88 rgb · thermal 0.24 (crossover) · waving'));
+    this.once('s03', t, 88, () => {
+      const r = this.personEvent('S-03', P.s03, 'GREEN', 0.88, ['rgb'], 'moving / waving · rgb-led', 3.2);
+      this.log('TRIAGE', 'S-03 ' + r.tri + ' · arm movement detected (pose)');
+      this.mark('S-03', r.tri[0]);
+    });
+    this.once('obs', t, PLAN_T.obs0, () => { this.log('NAV', 'Obstacle 3.2 m, sector 045°, slowing', 'warn'); this.log('NAV', 'Detour 6.0 m left · tree canopy est. 22 m AGL'); this.mark('Obstacle', 'Y'); });
+    this.once('obs1', t, PLAN_T.obs1 + 1, () => this.log('NAV', 'Path clear · rejoin grid line 4/4'));
+    this.once('gap', t, 106.5, () => this.log('AI', 'rubble_gap 0.74 · no visible person · collapsed structure'));
+    this.once('rov', t, ROV_T.desc0, () => {
+      const ll = GEO.ll(P.rubble[0], P.rubble[1]);
+      this.log('MISSION', 'ROVER DEPLOY at ' + fmtLat(ll[0]) + ', ' + fmtLon(ll[1]) + ' · descend to 8.0 m', 'warn');
+      this.mark('Rover deploy', 'B');
+    });
+    this.once('rovA', t, ROV_T.desc1, () => { const sec = S.obstacles.sectors, mn = Math.min.apply(null, sec); this.log('NAV', 'Hover 8.0 m AGL · optical flow active · LiDAR ' + (mn < 12 ? 'min ' + mn.toFixed(1) + ' m' : 'clear < 12 m')); });
+    this.once('rovL', t, ROV_T.low0, () => this.log('WINCH', 'Claw released · lowering SR-1 at 0.80 m/s'));
+    this.once('rovG', t, ROV_T.gnd, () => { this.log('ROVER', 'On ground · tether 6.5 m · tension 0.3 N'); this.log('ROVER', 'Drive 1.5 m into gap · stop'); });
+    this.once('rovS', t, ROV_T.scan0, () => this.log('RADAR', 'Static scan started · X4M200 · range bin 1.9 m · 18 s'));
+    this.once('s02', t, ROV_T.hit, () => {
+      this.log('RADAR', 'Breathing detected · 16 bpm · confidence 0.78 · range 1.9 m', 'error');
+      const r = this.personEvent('S-02', P.rubble, 'RED', 0.78, ['uwb'], 'breathing detected under rubble · 16 bpm', 2.8);
+      this.log('TRIAGE', 'S-02 ' + r.tri + ' · breathing detected, not visible', 'error');
+      this.mark('S-02', 'R');
+    });
+    this.once('rovR', t, ROV_T.scan1, () => this.log('WINCH', 'Scan complete · retrieving SR-1'));
+    this.once('rovD', t, ROV_T.ret1, () => this.log('ROVER', 'Docked · claw locked · StallGuard OK', 'ok'));
+    this.once('resume', t, ROV_T.climb1, () => this.log('MISSION', 'Resume grid line 4/4 · alt 20.0 m'));
+    this.once('lora1', t, 60, () => this.log('LoRa', 'Heartbeat · RSSI ' + S.links.lora.rssi + ' dBm · bat ' + Math.round(this.batPct) + ' %'));
+    this.once('lora2', t, 120, () => this.log('LoRa', 'Heartbeat · RSSI ' + S.links.lora.rssi + ' dBm · bat ' + Math.round(this.batPct) + ' %'));
+    this.once('done', t, PLAN_T.gridEnd, () => { this.log('MISSION', 'Grid coverage 100.0 % · 3 survivors · 4 hazards → RTL', 'ok'); this.log('PX4', 'AUTO.RTL · return alt 20.0 m · ' + Math.round(P.rtl.dist) + ' m to home'); this.mark('RTL', 'B'); });
+    this.once('land', t, P.rtl.t1 + 1, () => this.log('PX4', 'AUTO.LAND · descending 2.0 m/s'));
+    this.once('landed', t, P.landT + 0.3, () => { this.log('PX4', 'Landed · disarmed · flight ' + fmtT(t) + ' · used ' + Math.round(this.usedMah) + ' mAh', 'ok'); this.log('MISSION', 'Mission complete · report ready'); this.mark('Landed', 'N'); this.emit('end', { t }); });
+  }
+  wifiScript(t) {
+    this.once('wifiOff', t, WIFI_T.off, () => { this.wifiOff = true; this.queue = 1; this.qAcc = 0; this.log('COMMS', 'Wi-Fi/5G lost – store-and-forward queue: 1', 'error'); this.log('COMMS', 'LoRa + SiK active · alerts continue over LoRa'); this.mark('Wi-Fi lost', 'R'); });
+    this.once('wifiOn', t, WIFI_T.on, () => {
+      this.wifiOff = false; this.syncing = true;
+      this.log('COMMS', 'Wi-Fi/5G restored – syncing queue: ' + this.queue + ' items (oldest first)', 'ok');
+      S.events.forEach((e) => { if (e.snap === 'queued') this.emit('event', { event_id: e.event_id, snap: 'synced' }); });
+      this.mark('Wi-Fi back', 'G');
+    });
+  }
+  timeForS(s) { const P = this.plan, f = s / P.L; let lo = PLAN_T.grid0, hi = PLAN_T.gridEnd; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (P.sFrac(m) < f) lo = m; else hi = m; } return hi; }
+}
+
+/* =====================================================================================
+   SITE RASTER  (class map, used for the safe-route planner and the camera simulator)
+   ===================================================================================== */
+const CLS = { bare: 0, crop: 1, field: 2, road: 3, lane: 4, building: 5, water: 6, flood: 7, tree: 8, collapsed: 9, pad: 10, bridge: 11 };
+const RASTER = { res: 0.5, x0: -90, y0: -70, x1: 310, y1: 222, w: 0, h: 0, cls: null };
+function rasterizeSite(features) {
+  const R = RASTER; R.w = Math.round((R.x1 - R.x0) / R.res); R.h = Math.round((R.y1 - R.y0) / R.res);
+  const cv = document.createElement('canvas'); cv.width = R.w; cv.height = R.h;
+  const g = cv.getContext('2d');
+  const px = (x) => (x - R.x0) / R.res, py = (y) => (R.y1 - y) / R.res;
+  const col = (c) => 'rgb(' + (c * 20) + ',0,0)';
+  g.fillStyle = col(CLS.bare); g.fillRect(0, 0, R.w, R.h);
+  const poly = (pts, c) => { g.fillStyle = col(c); g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(px(p[0]), py(p[1])) : g.moveTo(px(p[0]), py(p[1])))); g.closePath(); g.fill(); };
+  const line = (pts, w, c) => { g.strokeStyle = col(c); g.lineWidth = w / R.res; g.lineCap = 'butt'; g.lineJoin = 'round'; g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(px(p[0]), py(p[1])) : g.moveTo(px(p[0]), py(p[1])))); g.stroke(); };
+  const by = (k) => features.filter((f) => f.kind === k);
+  by('crop').forEach((f) => poly(f.pts, CLS.crop));
+  by('field').forEach((f) => poly(f.pts, CLS.field));
+  by('road').forEach((f) => line(f.pts, f.width_m, CLS.road));
+  by('lane').forEach((f) => line(f.pts, f.width_m, CLS.lane));
+  by('flood').forEach((f) => poly(f.pts, CLS.flood));
+  by('water').forEach((f) => poly(f.pts, CLS.water));
+  by('bridge').forEach((f) => line(f.pts, f.width_m, CLS.bridge));
+  by('building').forEach((f) => poly(f.pts, CLS.building));
+  by('collapsed').forEach((f) => poly(f.pts, CLS.collapsed));
+  by('tree').forEach((f) => { g.fillStyle = col(CLS.tree); g.beginPath(); g.arc(px(f.x), py(f.y), f.r_m / R.res, 0, 7); g.fill(); });
+  by('pad').forEach((f) => { g.fillStyle = col(CLS.pad); g.fillRect(px(f.x - 2.5), py(f.y + 2.5), 5 / R.res, 5 / R.res); });
+  const d = g.getImageData(0, 0, R.w, R.h).data, out = new Uint8Array(R.w * R.h);
+  for (let i = 0; i < out.length; i++) out[i] = Math.min(11, Math.round(d[i * 4] / 20));
+  R.cls = out;
+  return R;
+}
+function clsAt(x, y) { const R = RASTER; if (!R.cls) return 0; const i = Math.floor((x - R.x0) / R.res), j = Math.floor((R.y1 - y) / R.res); if (i < 0 || j < 0 || i >= R.w || j >= R.h) return 0; return R.cls[j * R.w + i]; }
+
+/* =====================================================================================
+   SAFE ACCESS ROUTE  — A* on a 2 m cost grid (guide §14.5). Advisory only.
+   ===================================================================================== */
+const ROUTER = {
+  cell: 2, entry: [268, -4],
+  cost: { 0: 2, 1: 3, 2: 2, 3: 1, 4: 1.2, 5: Infinity, 6: Infinity, 7: 30, 8: 2.5, 9: 4, 10: 2, 11: 1 },
+  plan(target) {
+    const R = RASTER; if (!R.cls) return null;
+    const c = this.cell, gw = Math.floor((R.x1 - R.x0) / c), gh = Math.floor((R.y1 - R.y0) / c);
+    const cost = new Float32Array(gw * gh);
+    for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
+      const x = R.x0 + (i + 0.5) * c, y = R.y0 + (j + 0.5) * c;
+      let k = this.cost[clsAt(x, y)];
+      if (k !== Infinity) for (const h of S.hazards) {
+        if (h.type === 'fire' && Math.hypot(x - h.x, y - h.y) < h.radius_m + 4) { k = Infinity; break; }
+        if (h.type === 'debris' && distPolyline(x, y, h.pts) < 4) { k = Infinity; break; }
+      }
+      cost[j * gw + i] = k;
+    }
+    const toIdx = (x, y) => [clamp(Math.floor((x - R.x0) / c), 0, gw - 1), clamp(Math.floor((y - R.y0) / c), 0, gh - 1)];
+    const [si, sj] = toIdx(this.entry[0], this.entry[1]), [ti, tj] = toIdx(target[0], target[1]);
+    cost[tj * gw + ti] = Math.min(cost[tj * gw + ti], 4);
+    const start = sj * gw + si, goal = tj * gw + ti, N = gw * gh;
+    const gS = new Float32Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), closed = new Uint8Array(N);
+    const heap = [], push = (n, f) => { heap.push([f, n]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (; ;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top[1]; };
+    const hfn = (n) => { const dx = Math.abs(n % gw - ti), dy = Math.abs(((n / gw) | 0) - tj); return (Math.max(dx, dy) + 0.414 * Math.min(dx, dy)); };
+    gS[start] = 0; push(start, hfn(start));
+    const nb = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]];
+    let found = false, it = 0;
+    while (heap.length && it < 200000) {
+      it++; const n = pop(); if (closed[n]) continue; closed[n] = 1;
+      if (n === goal) { found = true; break; }
+      const i = n % gw, j = (n / gw) | 0;
+      for (const [di, dj, w] of nb) {
+        const ni = i + di, nj = j + dj; if (ni < 0 || nj < 0 || ni >= gw || nj >= gh) continue;
+        const m = nj * gw + ni; if (closed[m]) continue;
+        const k = cost[m]; if (k === Infinity) continue;
+        if (di && dj && (cost[j * gw + ni] === Infinity || cost[nj * gw + i] === Infinity)) continue;
+        const ng = gS[n] + w * (k + cost[n]) / 2;
+        if (ng < gS[m]) { gS[m] = ng; from[m] = n; push(m, ng + hfn(m)); }
+      }
+    }
+    if (!found) return null;
+    let path = [], n = goal;
+    while (n !== -1) { path.push([R.x0 + (n % gw + 0.5) * c, R.y0 + (((n / gw) | 0) + 0.5) * c]); n = from[n]; }
+    path.reverse(); path[0] = this.entry.slice(); path[path.length - 1] = target.slice();
+    path = rdp(path, 1.6);
+    let len = 0; for (let i = 1; i < path.length; i++) len += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]);
+    return { path, len };
+  }
+};
+function rdp(pts, eps) {
+  if (pts.length < 3) return pts;
+  let dmax = 0, idx = 0; const a = pts[0], b = pts[pts.length - 1];
+  for (let i = 1; i < pts.length - 1; i++) { const d = distSeg(pts[i][0], pts[i][1], a[0], a[1], b[0], b[1]); if (d > dmax) { dmax = d; idx = i; } }
+  if (dmax > eps) { const l = rdp(pts.slice(0, idx + 1), eps), r = rdp(pts.slice(idx), eps); return l.slice(0, -1).concat(r); }
+  return [a, b];
+}
+
+/* =====================================================================================
+   OPERATIONAL MAP  (SVG, units = metres, y flipped)
+   ===================================================================================== */
+const NS = 'http://www.w3.org/2000/svg';
+const MAP = {
+  svg: null, wrap: null, W: 1216, H: 796, view: { cx: 124, cy: 68, upp: 0.27 }, home: { cx: 124, cy: 68, upp: 0.27 },
+  follow: false, layers: { survivors: true, hazards: true, coverage: true, routes: true }, route: null, routeFor: null,
+  lineCov: [], g: {}, lastTrackN: -1, lastK: 0,
+  init() {
+    this.svg = $('map'); this.wrap = $('mapWrap');
+    this.svg.innerHTML = `<defs>
+      <pattern id="hFlood" patternUnits="userSpaceOnUse" width="3.2" height="3.2" patternTransform="rotate(45)"><rect width="3.2" height="3.2" fill="#DDE9F3"/><line x1="0" y1="0" x2="0" y2="3.2" stroke="#8FB1D1" stroke-width="0.55"/></pattern>
+      <pattern id="hCol" patternUnits="userSpaceOnUse" width="1.6" height="1.6" patternTransform="rotate(45)"><rect width="1.6" height="1.6" fill="#E3E5E8"/><line x1="0" y1="0" x2="0" y2="1.6" stroke="#6E757E" stroke-width="0.35"/><line x1="0" y1="0" x2="1.6" y2="0" stroke="#6E757E" stroke-width="0.35"/></pattern>
+      <pattern id="hCrop" patternUnits="userSpaceOnUse" width="2.4" height="2.4" patternTransform="rotate(8)"><rect width="2.4" height="2.4" fill="#E7ECDA"/><line x1="0" y1="1.2" x2="2.4" y2="1.2" stroke="#D3DBC0" stroke-width="0.5"/></pattern>
+    </defs>`;
+    ['base', 'grat', 'sector', 'cov', 'haz', 'route', 'track', 'marks', 'pins', 'drone', 'gratLbl'].forEach((k) => { const g = document.createElementNS(NS, 'g'); g.setAttribute('id', 'g_' + k); this.svg.appendChild(g); this.g[k] = g; });
+    this.resize();
+    // interaction
+    let drag = null;
+    this.wrap.addEventListener('mousedown', (e) => { if (e.target.closest('.mctl')) return; drag = { x: e.clientX, y: e.clientY, cx: this.view.cx, cy: this.view.cy, moved: false }; });
+    window.addEventListener('mousemove', (e) => {
+      const p = this.evtToMap(e);
+      if (p) { const ll = GEO.ll(p[0], p[1]); $('curLL').textContent = fmtLat(ll[0]) + ', ' + fmtLon(ll[1]); $('curHome').textContent = Math.round(Math.hypot(p[0], p[1])) + ' m · ' + pad(Math.round((Math.atan2(p[0], p[1]) / DEG + 360) % 360), 3) + '°'; }
+      if (!drag) return;
+      const sc = this.scale(), dx = (e.clientX - drag.x) / sc, dy = (e.clientY - drag.y) / sc;
+      if (Math.abs(dx) + Math.abs(dy) > 3) { drag.moved = true; this.setFollow(false); }
+      this.view.cx = drag.cx - dx * this.view.upp; this.view.cy = drag.cy + dy * this.view.upp; this.applyView();
+    });
+    window.addEventListener('mouseup', () => { drag = null; });
+    this.wrap.addEventListener('wheel', (e) => { e.preventDefault(); const p = this.evtToMap(e); this.zoomAt(e.deltaY < 0 ? 1 / 1.18 : 1.18, p); }, { passive: false });
+    $('zIn').onclick = () => this.zoomAt(1 / 1.3); $('zOut').onclick = () => this.zoomAt(1.3);
+    $('zHome').onclick = () => { Object.assign(this.view, this.home); this.setFollow(false); this.applyView(); };
+    $('btnFit').onclick = () => this.fitSector();
+    $('btnFollow').onclick = () => this.setFollow(!this.follow);
+    document.querySelectorAll('#layers input').forEach((cb) => cb.addEventListener('change', () => { this.layers[cb.dataset.layer] = cb.checked; this.applyLayers(); }));
+    this.svg.addEventListener('click', (e) => { const pin = e.target.closest('[data-ev]'); if (pin) UI.select(pin.dataset.ev, true); });
+    this.setFollow(false);
+  },
+  scale() { const r = this.wrap.getBoundingClientRect(); return r.width / this.W; },
+  evtToMap(e) { const r = this.wrap.getBoundingClientRect(); const sc = r.width / this.W; const px = (e.clientX - r.left) / sc, py = (e.clientY - r.top) / sc; if (px < 0 || py < 0 || px > this.W || py > this.H) return null; return [this.view.cx + (px - this.W / 2) * this.view.upp, this.view.cy - (py - this.H / 2) * this.view.upp]; },
+  resize() { this.W = this.wrap.clientWidth; this.H = this.wrap.clientHeight - 24; this.svg.style.height = this.H + 'px'; this.applyView(); },
+  zoomAt(f, p) {
+    const v = this.view, nu = clamp(v.upp * f, 0.05, 0.8);
+    if (p && !this.follow) { v.cx = p[0] - (p[0] - v.cx) * nu / v.upp; v.cy = p[1] - (p[1] - v.cy) * nu / v.upp; }
+    v.upp = nu; this.applyView();
+  },
+  fitSector() { const P = S.mission.polygon; if (!P.length) return; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; P.forEach((p) => { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }); this.view.cx = (x0 + x1) / 2; this.view.cy = (y0 + y1) / 2; this.view.upp = Math.max((x1 - x0 + 70) / this.W, (y1 - y0 + 70) / this.H); this.setFollow(false); this.applyView(); },
+  setFollow(on) { this.follow = on; $('btnFollow').classList.toggle('on', on); },
+  applyView() {
+    const v = this.view, w = this.W * v.upp, h = this.H * v.upp;
+    this.svg.setAttribute('viewBox', (v.cx - w / 2) + ' ' + (-v.cy - h / 2) + ' ' + w + ' ' + h);
+    // scale bar
+    const nice = [5, 10, 20, 25, 50, 100, 200]; let m = nice[0]; for (const n of nice) if (n / v.upp <= 110) m = n;
+    $('sbBar').style.width = Math.round(m / v.upp) + 'px'; $('sbTxt').textContent = m + ' m';
+    this.renderGrat(); this.k = v.upp; this.renderMarks(); this.renderHaz(); this.renderPins(); this.renderRoute();
+  },
+  applyLayers() {
+    this.g.pins.style.display = this.layers.survivors ? '' : 'none';
+    this.g.haz.style.display = this.layers.hazards ? '' : 'none';
+    this.g.cov.style.display = this.layers.coverage ? '' : 'none';
+    this.g.sector.style.display = this.layers.coverage ? '' : 'none';
+    this.g.route.style.display = this.layers.routes ? '' : 'none';
+  },
+  /* ---------- static basemap ---------- */
+  onSite() {
+    const F = S.site.features, out = [];
+    const d = (pts, close) => 'M' + pts.map((p) => p[0].toFixed(2) + ',' + (-p[1]).toFixed(2)).join('L') + (close ? 'Z' : '');
+    out.push(`<rect x="${RASTER.x0 - 400}" y="${-RASTER.y1 - 400}" width="1400" height="1200" fill="#F0F1EC"/>`);
+    F.filter((f) => f.kind === 'crop').forEach((f) => out.push(`<path d="${d(f.pts, 1)}" fill="url(#hCrop)" stroke="#CDD6BA" stroke-width="0.6" vector-effect="non-scaling-stroke"/>`));
+    F.filter((f) => f.kind === 'field').forEach((f) => out.push(`<path d="${d(f.pts, 1)}" fill="#EBEEE2" stroke="#D5DBC8" stroke-width="0.6" vector-effect="non-scaling-stroke"/>`));
+    const roads = F.filter((f) => f.kind === 'road' || f.kind === 'lane');
+    roads.forEach((f) => out.push(`<path d="${d(f.pts)}" fill="none" stroke="${f.kind === 'road' ? '#A9B0B9' : '#C2C7CD'}" stroke-width="${f.width_m + 1.2}" stroke-linecap="butt" stroke-linejoin="round"/>`));
+    roads.forEach((f) => out.push(`<path d="${d(f.pts)}" fill="none" stroke="${f.kind === 'road' ? '#FFFFFF' : '#FAFAF8'}" stroke-width="${f.width_m - 0.4}" stroke-linecap="butt" stroke-linejoin="round"/>`));
+    F.filter((f) => f.kind === 'road').forEach((f) => out.push(`<path d="${d(f.pts)}" fill="none" stroke="#D3D7DC" stroke-width="0.35" stroke-dasharray="3 3"/>`));
+    F.filter((f) => f.kind === 'building').forEach((f) => out.push(`<path d="${d(f.pts, 1)}" fill="#D8DBDF" stroke="#A7ADB5" stroke-width="0.7" vector-effect="non-scaling-stroke"/>`));
+    F.filter((f) => f.kind === 'flood').forEach((f) => out.push(`<path d="${d(f.pts, 1)}" fill="url(#hFlood)" fill-opacity="0.82" stroke="#7FA4C8" stroke-width="0.8" vector-effect="non-scaling-stroke"/>`));
+    F.filter((f) => f.kind === 'water').forEach((f) => out.push(`<path d="${d(f.pts, 1)}" fill="#C6DAEA" stroke="#93B2CC" stroke-width="0.8" vector-effect="non-scaling-stroke"/>`));
+    F.filter((f) => f.kind === 'bridge').forEach((f) => { out.push(`<path d="${d(f.pts)}" fill="none" stroke="#7E8792" stroke-width="${f.width_m + 1.6}"/>`); out.push(`<path d="${d(f.pts)}" fill="none" stroke="#FFFFFF" stroke-width="${f.width_m - 0.2}"/>`); });
+    F.filter((f) => f.kind === 'tree').forEach((f) => out.push(`<circle cx="${f.x.toFixed(1)}" cy="${(-f.y).toFixed(1)}" r="${f.r_m}" fill="${f.big ? '#C9D7BC' : '#D3DECA'}" stroke="#A3B597" stroke-width="0.6" vector-effect="non-scaling-stroke"/>`));
+    F.filter((f) => f.kind === 'collapsed').forEach((f) => { out.push(`<path d="${d(f.pts, 1)}" fill="url(#hCol)" stroke="#545B64" stroke-width="1" vector-effect="non-scaling-stroke"/>`); out.push(`<text x="${f.cx}" y="${-f.cy + 9.6}" font-size="2.6" text-anchor="middle" fill="#545B64" font-weight="600" letter-spacing="0.2">COLLAPSED</text>`); });
+    F.filter((f) => f.kind === 'label').forEach((f) => {
+      const st = f.cls === 'water' ? 'fill="#5F86A8" font-style="italic" font-size="4.4" letter-spacing="1.4"' : f.cls === 'flood' ? 'fill="#5F86A8" font-size="3" font-style="italic"' : 'fill="#7A828D" font-size="2.7" letter-spacing="0.5" font-weight="500"';
+      out.push(`<text x="${f.x}" y="${-f.y}" ${st} ${f.rot ? `transform="rotate(${f.rot} ${f.x} ${-f.y})"` : ''} paint-order="stroke" stroke="#F3F4F0" stroke-width="0.6">${esc(f.text)}</text>`);
+    });
+    this.g.base.innerHTML = out.join('');
+    rasterizeSite(F);
+    S.dirty.routes = true;
+  },
+  onMission() {
+    const m = S.mission, out = [];
+    if (!m.polygon.length) { this.g.sector.innerHTML = ''; return; }
+    const d = (pts, close) => 'M' + pts.map((p) => p[0].toFixed(2) + ',' + (-p[1]).toFixed(2)).join('L') + (close ? 'Z' : '');
+    out.push(`<path d="${d(m.polygon, 1)}" fill="#1565C0" fill-opacity="0.035" stroke="#1565C0" stroke-width="1.5" stroke-dasharray="7 4" vector-effect="non-scaling-stroke"/>`);
+    m.lines.forEach((l) => out.push(`<path d="${d(l)}" stroke="#1565C0" stroke-opacity="0.55" stroke-width="1" stroke-dasharray="4 4" vector-effect="non-scaling-stroke" fill="none"/>`));
+    const p = m.polygon[3];
+    out.push(`<text x="${p[0] + 1}" y="${-p[1] - 2.2}" font-size="3.3" fill="#1565C0" font-weight="600" letter-spacing="0.4">SECTOR 3 · SEARCH AREA ${(m.area_ha || 0).toFixed(2)} ha</text>`);
+    this.g.sector.innerHTML = out.join('');
+    this.lineCov = m.lines.map(() => null);
+    $('covSub').textContent = '0.00 / ' + (m.area_ha || 0).toFixed(2) + ' ha · line 0/' + m.lines.length;
+  },
+  renderGrat() {
+    const v = this.view, w = this.W * v.upp, h = this.H * v.upp, x0 = v.cx - w / 2, x1 = v.cx + w / 2, y0 = v.cy - h / 2, y1 = v.cy + h / 2;
+    const step = 0.0005, out = [], lbl = [], u = v.upp;
+    const llA = GEO.ll(x0, y0), llB = GEO.ll(x1, y1);
+    for (let la = Math.ceil(llA[0] / step) * step; la < llB[0]; la += step) {
+      const y = GEO.xy(la, GEO.lon0)[1];
+      out.push(`<line x1="${x0}" x2="${x1}" y1="${-y}" y2="${-y}"/>`);
+      lbl.push(`<text x="${x0 + 46 * u}" y="${-y - 3 * u}" font-size="${9.5 * u}">${la.toFixed(4)}°N</text>`);
+    }
+    for (let lo = Math.ceil(llA[1] / step) * step; lo < llB[1]; lo += step) {
+      const x = GEO.xy(GEO.lat0, lo)[0];
+      out.push(`<line x1="${x}" x2="${x}" y1="${-y0}" y2="${-y1}"/>`);
+      lbl.push(`<text x="${x + 3 * u}" y="${-y0 - 30 * u}" font-size="${9.5 * u}">${lo.toFixed(4)}°E</text>`);
+    }
+    this.g.grat.innerHTML = `<g stroke="#9AA3AD" stroke-opacity="0.35" stroke-width="0.6" stroke-dasharray="2 4" vector-effect="non-scaling-stroke">${out.join('').replace(/<line /g, '<line vector-effect="non-scaling-stroke" ')}</g>`;
+    this.g.gratLbl.innerHTML = `<g class="mono" fill="#8A929C" font-family="IBM Plex Mono, monospace" paint-order="stroke" stroke="#F0F1EC" stroke-width="${2.5 * u}">${lbl.join('')}</g>`;
+  },
+  /* ---------- markers in pixel-size (scaled by upp) ---------- */
+  renderMarks() {
+    const u = this.view.upp, e = ROUTER.entry, h = S.mission.launch_xy || (SRC instanceof SimSource ? SRC.plan.home : [0, 0]), out = [];
+    out.push(`<g transform="translate(${h[0]},${-h[1]}) scale(${u})"><circle r="9" fill="#fff" stroke="#2A2F36" stroke-width="1.5"/><text y="4" text-anchor="middle" font-size="11" font-weight="700" fill="#2A2F36">H</text><text x="13" y="4" font-size="10.5" font-weight="600" fill="#2A2F36" paint-order="stroke" stroke="#fff" stroke-width="3">HOME · LAUNCH</text></g>`);
+    out.push(`<g transform="translate(${e[0]},${-e[1]}) scale(${u})"><path d="M0 0V-22" stroke="#1565C0" stroke-width="1.5"/><path d="M0 -22h14l-4 5 4 5H0z" fill="#1565C0"/><circle r="3" fill="#1565C0"/><text x="0" y="16" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1565C0" paint-order="stroke" stroke="#fff" stroke-width="3">RESCUE TEAM ENTRY</text></g>`);
+    this.g.marks.innerHTML = out.join('');
+  },
+  renderHaz() {
+    const u = this.view.upp, out = [];
+    const d = (pts) => 'M' + pts.map((p) => p[0].toFixed(2) + ',' + (-p[1]).toFixed(2)).join('L');
+    const lab = (x, y, txt, col, dx, dy) => `<text x="${x + (dx || 0) * u}" y="${-y + (dy || 0) * u}" font-size="${10.5 * u}" font-weight="600" fill="${col}" paint-order="stroke" stroke="#fff" stroke-width="${3 * u}" letter-spacing="${0.3 * u}">${txt}</text>`;
+    for (const h of S.hazards) {
+      if (h.type === 'fire') {
+        out.push(`<circle cx="${h.x}" cy="${-h.y}" r="${h.radius_m}" fill="#C62828" fill-opacity="0.10" stroke="#C62828" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`);
+        out.push(`<g transform="translate(${h.x},${-h.y}) scale(${u})"><path d="M0 -8c3 3 5 5 5 8a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-7z" fill="#fff" stroke="#C62828" stroke-width="1.3"/></g>`);
+        out.push(lab(h.x + h.radius_m + 1, h.y + 1, h.hazard_id + ' FIRE · r ' + h.radius_m + ' m', '#C62828'));
+      } else if (h.type === 'flood') {
+        out.push(`<path d="${d(h.pts)}Z" fill="none" stroke="#1565C0" stroke-opacity="0.75" stroke-width="1.3" stroke-dasharray="5 3" vector-effect="non-scaling-stroke"/>`);
+        out.push(lab(-86, 110, h.hazard_id + ' FLOOD EXTENT', '#1565C0'));
+      } else if (h.type === 'debris') {
+        out.push(`<path d="${d(h.pts)}" fill="none" stroke="#E08A00" stroke-width="5" stroke-linecap="butt" vector-effect="non-scaling-stroke"/>`);
+        out.push(`<path d="${d(h.pts)}" fill="none" stroke="#fff" stroke-width="5" stroke-dasharray="3 5" stroke-linecap="butt" vector-effect="non-scaling-stroke" stroke-opacity="0.85"/>`);
+        const a = h.pts[0];
+        out.push(lab(a[0], a[1] - 3.5, h.hazard_id + ' DEBRIS · road blocked', '#A86400', 0, 12));
+      } else if (h.type === 'powerline') {
+        out.push(`<path d="${d(h.pts)}" fill="none" stroke="#E08A00" stroke-width="1.6" stroke-dasharray="7 4" vector-effect="non-scaling-stroke"/>`);
+        h.pts.forEach((p) => out.push(`<rect x="${p[0] - 3 * u}" y="${-p[1] - 3 * u}" width="${6 * u}" height="${6 * u}" fill="#fff" stroke="#E08A00" stroke-width="1.3" vector-effect="non-scaling-stroke"/>`));
+        const m = [lerp(h.pts[1][0], h.pts[2][0], 0.22), lerp(h.pts[1][1], h.pts[2][1], 0.22)];
+        out.push(lab(m[0], m[1], h.hazard_id + ' ' + (h.note || '') + ' LINE', '#A86400', 8, 4));
+      }
+    }
+    this.g.haz.innerHTML = out.join('');
+  },
+  renderPins() {
+    const u = this.view.upp, out = [];
+    const col = { RED: '#C62828', YELLOW: '#E08A00', GREEN: '#2E7D32' };
+    const persons = S.events.filter((e) => e.type === 'person').slice().reverse();
+    for (const e of persons) {
+      const c = col[e.triage] || '#555', sel = S.selected === e.event_id;
+      out.push(`<circle cx="${e.x}" cy="${-e.y}" r="${e.error_m}" fill="${c}" fill-opacity="0.07" stroke="${c}" stroke-width="1" stroke-dasharray="3 2" vector-effect="non-scaling-stroke"/>`);
+      out.push(`<g data-ev="${e.event_id}" style="cursor:pointer" transform="translate(${e.x},${-e.y}) scale(${u})">
+        ${sel ? '<circle r="13" fill="none" stroke="#1565C0" stroke-width="2"/>' : ''}
+        ${!e.acked && e.triage === 'RED' && performance.now() - e._new < 1400 ? '<circle class="pulse" r="7" fill="none" stroke="#C62828" stroke-width="2"><animate attributeName="r" from="7" to="22" dur="1.4s" repeatCount="1" fill="freeze"/><animate attributeName="stroke-opacity" from="0.9" to="0" dur="1.4s" repeatCount="1" fill="freeze"/></circle>' : ''}
+        <circle r="7" fill="${c}" stroke="#fff" stroke-width="2"/>
+        <circle r="7.8" fill="none" stroke="${c}" stroke-width="0.8"/>
+        <g transform="translate(11,-8)"><rect width="34" height="15" fill="#fff" stroke="${c}" stroke-width="1"/><text x="17" y="11" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10.5" font-weight="600" fill="${c}">${e.label}</text></g>
+      </g>`);
+    }
+    this.g.pins.innerHTML = out.join('');
+  },
+  renderRoute() {
+    const u = this.view.upp, r = this.route;
+    if (!r) { this.g.route.innerHTML = ''; return; }
+    const d = 'M' + r.path.map((p) => p[0].toFixed(1) + ',' + (-p[1]).toFixed(1)).join('L');
+    const mid = r.path[Math.floor(r.path.length / 2)], end = r.path[r.path.length - 1];
+    this.g.route.innerHTML = `<path d="${d}" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" stroke-opacity="0.9"/>
+      <path d="${d}" fill="none" stroke="#1565C0" stroke-width="2.6" stroke-dasharray="0.1 5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+      <g transform="translate(${mid[0]},${-mid[1]}) scale(${u})"><rect x="6" y="-20" width="${(r.label.length * 6.3 + 10).toFixed(0)}" height="16" fill="#fff" stroke="#1565C0" stroke-width="1"/><text x="11" y="-8.5" font-family="IBM Plex Mono, monospace" font-size="10" fill="#1565C0" font-weight="500">${esc(r.label)}</text></g>`;
+  },
+  updateRoute() {
+    const persons = S.events.filter((e) => e.type === 'person');
+    if (!persons.length || !RASTER.cls) { this.route = null; this.renderRoute(); return; }
+    const rank = { RED: 3, YELLOW: 2, GREEN: 1 };
+    let tgt = persons.find((e) => e.event_id === S.selected);
+    if (!tgt) tgt = persons.slice().sort((a, b) => (rank[b.triage] - rank[a.triage]) || (b.ts_ms - a.ts_ms))[0];
+    const r = ROUTER.plan([tgt.x, tgt.y]);
+    if (r) { r.label = 'ROUTE → ' + tgt.label + ' · ' + Math.round(r.len) + ' m · ADVISORY'; r.target = tgt.event_id; }
+    this.route = r; this.renderRoute();
+  },
+  /* ---------- per-frame layers ---------- */
+  frame() {
+    const dr = S.drone, u = this.view.upp;
+    if (this.follow && S.drone.armed) { this.view.cx = lerp(this.view.cx, dr.x, 0.08); this.view.cy = lerp(this.view.cy, dr.y, 0.08); this.applyViewLight(); }
+    // coverage from track: covered portion of each planned line + footprint swath
+    const tr = S.track, n = tr.length;
+    if (n !== this.lastTrackN) {
+      this.lastTrackN = n;
+      const m = S.mission, lines = m.lines;
+      for (let i = Math.max(0, this.covIdx || 0); i < n; i++) {
+        const p = tr[i]; if (!(p.mode === 'MISSION' || p.mode === 'INVESTIGATE' || p.mode === 'ROVER DEPLOY')) continue;
+        lines.forEach((l, k) => {
+          const ax = l[0][0], ay = l[0][1], bx = l[1][0], by = l[1][1], L = Math.hypot(bx - ax, by - ay);
+          const tt = ((p.x - ax) * (bx - ax) + (p.y - ay) * (by - ay)) / (L * L);
+          if (tt < -0.02 || tt > 1.02) return;
+          if (distSeg(p.x, p.y, ax, ay, bx, by) > 3.5) return;
+          const c = this.lineCov[k] || [1, 0]; c[0] = Math.min(c[0], clamp(tt, 0, 1)); c[1] = Math.max(c[1], clamp(tt, 0, 1)); this.lineCov[k] = c;
+        });
+      }
+      this.covIdx = n;
+      const out = [];
+      const sw = tr.filter((p) => p.mode === 'MISSION' || p.mode === 'INVESTIGATE' || p.mode === 'ROVER DEPLOY');
+      if (sw.length > 1) {
+        let dd = '', prev = null;
+        for (const p of sw) { const brk = !prev || (p.t - prev.t) > 1.2; dd += (brk ? 'M' : 'L') + p.x.toFixed(1) + ',' + (-p.y).toFixed(1); prev = p; }
+        out.push(`<path d="${dd}" fill="none" stroke="#1565C0" stroke-opacity="0.075" stroke-width="${m.footprint_m}" stroke-linecap="butt" stroke-linejoin="round"/>`);
+      }
+      lines.forEach((l, k) => {
+        const c = this.lineCov[k]; if (!c || c[1] <= c[0]) return;
+        const a = [lerp(l[0][0], l[1][0], c[0]), lerp(l[0][1], l[1][1], c[0])], b = [lerp(l[0][0], l[1][0], c[1]), lerp(l[0][1], l[1][1], c[1])];
+        out.push(`<line x1="${a[0]}" y1="${-a[1]}" x2="${b[0]}" y2="${-b[1]}" stroke="#1565C0" stroke-width="2" vector-effect="non-scaling-stroke"/>`);
+      });
+      this.g.cov.innerHTML = out.join('');
+      // track: older faint, last 30 s fading
+      const tout = [];
+      const t = dr.mission_time_s;
+      const old = tr.filter((p) => p.t < t - 30);
+      if (old.length > 1) tout.push(`<path d="M${old.map((p) => p.x.toFixed(1) + ',' + (-p.y).toFixed(1)).join('L')}" fill="none" stroke="#1565C0" stroke-opacity="0.22" stroke-width="1" vector-effect="non-scaling-stroke"/>`);
+      const B = 10;
+      for (let b = 0; b < B; b++) {
+        const ta = t - 30 + b * 3, tb = ta + 3.3;
+        const seg = tr.filter((p) => p.t >= ta && p.t <= tb);
+        if (seg.length > 1) tout.push(`<path d="M${seg.map((p) => p.x.toFixed(1) + ',' + (-p.y).toFixed(1)).join('L')}" fill="none" stroke="#1565C0" stroke-opacity="${(0.22 + 0.7 * (b + 1) / B).toFixed(2)}" stroke-width="2" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`);
+      }
+      this.g.track.innerHTML = tout.join('');
+    }
+    // drone
+    const fw = 2 * Math.max(dr.alt_agl, 2) * Math.tan(28.5 * DEG), fh = fw * 0.75;
+    const rov = S.rover.state !== 'DOCKED';
+    this.g.drone.innerHTML = `
+      ${dr.alt_agl > 1 ? `<g transform="translate(${dr.x},${-dr.y}) rotate(${dr.hdg})"><rect x="${-fw / 2}" y="${-fh / 2}" width="${fw}" height="${fh}" fill="#1565C0" fill-opacity="0.06" stroke="#1565C0" stroke-width="1" stroke-dasharray="3 2" vector-effect="non-scaling-stroke"/></g>` : ''}
+      ${rov ? `<g transform="translate(${dr.x},${-dr.y}) scale(${u})"><rect x="-19" y="9" width="9" height="7" fill="#fff" stroke="#1565C0" stroke-width="1.4"/><path d="M0 0L-14 12" stroke="#1565C0" stroke-width="1" stroke-dasharray="2 2"/><text x="-23" y="17" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="10" fill="#1565C0" font-weight="600" paint-order="stroke" stroke="#fff" stroke-width="3">SR-1 · tether ${S.rover.tether_m.toFixed(1)} m</text></g>` : ''}
+      <g transform="translate(${dr.x},${-dr.y}) rotate(${dr.hdg}) scale(${u})"><path d="M0 -13L8.5 9L0 4.5L-8.5 9Z" fill="#1565C0" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></g>
+      <g transform="translate(${dr.x},${-dr.y}) scale(${u})"><text x="-13" y="-11" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="10" font-weight="600" fill="#1565C0" paint-order="stroke" stroke="#fff" stroke-width="3">GRD-01 · ${dr.alt_agl.toFixed(1)} m</text></g>`;
+    if (S.dirty.hazards) { S.dirty.hazards = false; this.renderHaz(); }
+    if (S.dirty.events) { this.renderPins(); }
+    if (S.dirty.routes) { S.dirty.routes = false; this.updateRoute(); }
+  },
+  applyViewLight() { const v = this.view, w = this.W * v.upp, h = this.H * v.upp; this.svg.setAttribute('viewBox', (v.cx - w / 2) + ' ' + (-v.cy - h / 2) + ' ' + w + ' ' + h); if (!this._gratT || performance.now() - this._gratT > 250) { this._gratT = performance.now(); this.renderGrat(); } },
+  reset() { this.lineCov = []; this.covIdx = 0; this.lastTrackN = -1; this.route = null; this.g.cov.innerHTML = ''; this.g.track.innerHTML = ''; this.g.pins.innerHTML = ''; this.g.route.innerHTML = ''; }
+};
+
+/* =====================================================================================
+   CAMERA FEEDS  — sim renders an aerial orthophoto + radiometric field from the site
+   model; live mode shows MJPEG streams (?rgb= / ?thermal=) with detections overlaid.
+   ===================================================================================== */
+const IRONBOW = (() => {
+  const stops = [[0, 0, 0, 0], [0.12, 20, 3, 80], [0.28, 95, 0, 150], [0.42, 165, 15, 140], [0.56, 215, 55, 70], [0.70, 245, 115, 10], [0.84, 255, 185, 25], [0.95, 255, 235, 120], [1, 255, 255, 235]];
+  const lut = new Uint8Array(256 * 3);
+  for (let i = 0; i < 256; i++) { const v = i / 255; let k = 0; while (k < stops.length - 2 && v > stops[k + 1][0]) k++; const a = stops[k], b = stops[k + 1], f = (v - a[0]) / (b[0] - a[0]); for (let c = 0; c < 3; c++) lut[i * 3 + c] = Math.round(lerp(a[c + 1], b[c + 1], f)); }
+  return lut;
+})();
+const CAM = {
+  ortho: null, k: 8, T0: null, K: null, rgbCtx: null, thCtx: null, thImg: null, thBuf: null, noise: null, frm: 0, thFrm: 0, lastRGB: 0, lastTH: 0, fpn: null, live: false,
+  init() {
+    this.rgbCtx = $('cvRGB').getContext('2d'); this.thCtx = $('cvTH').getContext('2d');
+    const off = document.createElement('canvas'); off.width = 160; off.height = 120; this.thOff = off; this.thOffCtx = off.getContext('2d'); this.thImg = this.thOffCtx.createImageData(160, 120);
+    this.thBuf = new Float32Array(160 * 120); this.fpn = new Float32Array(160).map(() => (Math.random() - 0.5) * 0.18);
+    const n = document.createElement('canvas'); n.width = n.height = 256; const ng = n.getContext('2d'), nd = ng.createImageData(256, 256);
+    for (let i = 0; i < 256 * 256; i++) { const v = Math.random() * 255; nd.data[i * 4] = nd.data[i * 4 + 1] = nd.data[i * 4 + 2] = v; nd.data[i * 4 + 3] = 255; }
+    ng.putImageData(nd, 0, 0); this.noise = n;
+    const sc = $('cvTHScale').getContext('2d'); for (let y = 0; y < 200; y++) { const i = Math.round((1 - y / 199) * 255) * 3; sc.fillStyle = `rgb(${IRONBOW[i]},${IRONBOW[i + 1]},${IRONBOW[i + 2]})`; sc.fillRect(0, y, 12, 1); }
+  },
+  onSite() {
+    const F = S.site.features, sig = F.length + ':' + JSON.stringify(F[F.length - 9]);
+    if (this._sig === sig && this.ortho) return;
+    this._sig = sig; this.buildOrtho(F); this.buildThermalField();
+  },
+  X(x) { return (x - RASTER.x0) * this.k; }, Y(y) { return (RASTER.y1 - y) * this.k; },
+  buildOrtho(F) {
+    const k = this.k, W = Math.round((RASTER.x1 - RASTER.x0) * k), H = Math.round((RASTER.y1 - RASTER.y0) * k);
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
+    const rnd = mulberry32(4242), X = (x) => this.X(x), Y = (y) => this.Y(y);
+    const path = (pts) => { g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1])))); };
+    g.fillStyle = '#857E62'; g.fillRect(0, 0, W, H);
+    const blot = (n, cols, r0, r1, alpha) => { for (let i = 0; i < n; i++) { g.globalAlpha = alpha; g.fillStyle = cols[Math.floor(rnd() * cols.length)]; g.beginPath(); g.ellipse(rnd() * W, rnd() * H, (r0 + rnd() * (r1 - r0)) * k, (r0 + rnd() * (r1 - r0)) * k * 0.7, rnd() * 3, 0, 7); g.fill(); } g.globalAlpha = 1; };
+    blot(900, ['#7B755A', '#918A6C', '#7F7B5B', '#8E8A64', '#77744F'], 1.5, 9, 0.35);
+    blot(260, ['#6F7A49', '#66713F'], 1, 4, 0.35);
+    const by = (kd) => F.filter((f) => f.kind === kd);
+    by('crop').forEach((f) => { g.save(); path(f.pts); g.closePath(); g.fillStyle = '#6A7643'; g.fill(); g.clip(); g.strokeStyle = 'rgba(70,84,44,0.55)'; g.lineWidth = 0.35 * k; for (let y = -400; y < 400; y += 0.9) { g.beginPath(); g.moveTo(X(-100), Y(y)); g.lineTo(X(320), Y(y + 30)); g.stroke(); } g.restore(); });
+    by('field').forEach((f) => { g.save(); path(f.pts); g.closePath(); g.fillStyle = '#7C8551'; g.fill(); g.clip(); blot(120, ['#727B49', '#86905A', '#6C7444'], 1, 5, 0.4); g.restore(); });
+    // ground detail: fine soil variation, worn paths, puddles, flood litter
+    blot(5200, ['#7A7459', '#948D70', '#6F6B50', '#8D896A', '#A0977A', '#706F4C', '#666A45'], 0.25, 1.4, 0.28);
+    g.lineCap = 'round';
+    for (let i = 0; i < 34; i++) { let x = rnd() * W, y = rnd() * H, a = rnd() * 6.28; g.strokeStyle = 'rgba(176,165,135,0.30)'; g.lineWidth = (0.6 + rnd() * 0.5) * k; g.beginPath(); g.moveTo(x, y); for (let j = 0; j < 14; j++) { a += (rnd() - 0.5) * 0.7; x += Math.cos(a) * 3 * k; y += Math.sin(a) * 3 * k; g.lineTo(x, y); } g.stroke(); }
+    for (let i = 0; i < 260; i++) { const x = rnd() * W, y = rnd() * H, r = (0.6 + rnd() * 2.6) * k; g.fillStyle = 'rgba(66,66,52,0.62)'; g.beginPath(); for (let j = 0; j < 9; j++) { const a = j / 9 * 6.283, rr = r * (0.65 + rnd() * 0.5); j ? g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.7) : g.moveTo(x + rr, y); } g.closePath(); g.fill(); g.fillStyle = 'rgba(170,175,165,0.18)'; g.beginPath(); g.ellipse(x - r * 0.2, y - r * 0.15, r * 0.35, r * 0.15, 0.3, 0, 7); g.fill(); }
+    const lit = ['#B8B2A2', '#6D4C3D', '#3C4A5C', '#9C3A30', '#D8D6CE', '#2C2C2C', '#4F6B8A', '#C9B458'];
+    for (let i = 0; i < 2600; i++) { const x = rnd() * W, y = rnd() * H, w = (0.12 + rnd() * 0.55) * k, h = w * (0.3 + rnd() * 0.6); g.save(); g.translate(x, y); g.rotate(rnd() * 3.14); g.fillStyle = 'rgba(20,18,14,0.3)'; g.fillRect(0.08 * k, 0.08 * k, w, h); g.fillStyle = lit[Math.floor(rnd() * lit.length)]; g.globalAlpha = 0.85; g.fillRect(0, 0, w, h); g.restore(); }
+    g.globalAlpha = 1;
+    const roads = F.filter((f) => f.kind === 'road' || f.kind === 'lane');
+    roads.forEach((f) => { path(f.pts); g.strokeStyle = f.kind === 'road' ? '#55565A' : '#9A9079'; g.lineWidth = f.width_m * k; g.lineCap = 'butt'; g.stroke(); });
+    by('road').forEach((f) => { g.save(); path(f.pts); g.setLineDash([3 * k, 4 * k]); g.strokeStyle = 'rgba(220,220,210,0.55)'; g.lineWidth = 0.15 * k; g.stroke(); g.restore(); });
+    blot(0, [], 0, 0, 0);
+    by('flood').forEach((f) => { g.save(); path(f.pts); g.closePath(); g.globalAlpha = 0.93; g.fillStyle = '#6E6A51'; g.fill(); g.globalAlpha = 1; g.clip(); g.strokeStyle = 'rgba(140,135,105,0.35)'; g.lineWidth = 0.12 * k; for (let i = 0; i < 700; i++) { const x = rnd() * W, y = rnd() * H, r = (0.6 + rnd() * 2.5) * k; g.beginPath(); g.arc(x, y, r, 3.6, 5.6); g.stroke(); } g.restore(); });
+    by('water').forEach((f) => { g.save(); path(f.pts); g.closePath(); g.fillStyle = '#525D4B'; g.fill(); g.clip(); g.strokeStyle = 'rgba(120,130,110,0.3)'; g.lineWidth = 0.12 * k; for (let i = 0; i < 900; i++) { const x = rnd() * W, y = rnd() * H, r = (0.8 + rnd() * 3) * k; g.beginPath(); g.arc(x, y, r, 3.8, 5.4); g.stroke(); } g.restore(); });
+    by('bridge').forEach((f) => { path(f.pts); g.strokeStyle = '#2E2F2A'; g.lineWidth = (f.width_m + 1.2) * k; g.stroke(); path(f.pts); g.strokeStyle = '#97948C'; g.lineWidth = f.width_m * k; g.stroke(); });
+    const tones = ['#A9A59B', '#B8B2A4', '#8F8B83', '#9C6C56', '#C3BDAF', '#7E898B'];
+    by('building').forEach((f) => {
+      const sh = f.h_m * 0.42;
+      g.fillStyle = 'rgba(22,20,16,0.42)'; g.beginPath(); f.pts.forEach((p, i) => (i ? g.lineTo(X(p[0] + sh), Y(p[1] + sh)) : g.moveTo(X(p[0] + sh), Y(p[1] + sh)))); g.closePath(); g.fill();
+      path(f.pts); g.closePath(); g.fillStyle = f.burning ? '#3D3631' : tones[f.tone % tones.length]; g.fill();
+      g.strokeStyle = 'rgba(235,232,222,0.35)'; g.lineWidth = 0.25 * k; g.stroke();
+      if (!f.burning && rnd() < 0.6) { const cx = f.cx + (rnd() - 0.5) * 3, cy = f.cy + (rnd() - 0.5) * 3; g.fillStyle = '#1E1E1C'; g.beginPath(); g.arc(X(cx), Y(cy), 0.55 * k, 0, 7); g.fill(); }
+      if (!f.burning && rnd() < 0.35) { g.fillStyle = 'rgba(60,60,58,0.5)'; g.fillRect(X(f.cx - 1.5), Y(f.cy + 1), 2.2 * k, 1.4 * k); }
+    });
+    this.patches = [];
+    by('collapsed').forEach((f) => {
+      this.drawRubble(g, f, X, Y, k, mulberry32(77));
+      const kp = 30, x0 = f.cx - f.w / 2 - 4, y1 = f.cy + f.d / 2 + 4, pw = f.w + 8, ph = f.d + 8;
+      const pc = document.createElement('canvas'); pc.width = Math.round(pw * kp); pc.height = Math.round(ph * kp);
+      const pg = pc.getContext('2d'); pg.drawImage(cv, -(x0 - RASTER.x0) * k * kp / k, -(RASTER.y1 - y1) * k * kp / k, cv.width * kp / k, cv.height * kp / k);
+      const PX = (x) => (x - x0) * kp, PY = (y) => (y1 - y) * kp;
+      this.drawRubble(pg, f, PX, PY, kp, mulberry32(77), true);
+      const id = pg.getImageData(0, 0, pc.width, pc.height), dd = id.data, r2 = mulberry32(5);
+      for (let i = 0; i < dd.length; i += 4) { const n = (r2() - 0.5) * 18; dd[i] += n; dd[i + 1] += n; dd[i + 2] += n; }
+      pg.putImageData(id, 0, 0);
+      this.patches.push({ cv: pc, x0, y1, w: pw, h: ph });
+    });
+    by('tree').forEach((f) => {
+      const r = f.r_m, sh = f.h_m * 0.32;
+      g.fillStyle = 'rgba(20,24,14,0.4)'; g.beginPath(); g.ellipse(X(f.x + sh), Y(f.y + sh), r * k, r * k * 0.92, 0, 0, 7); g.fill();
+      g.fillStyle = '#3B5130'; g.beginPath(); g.arc(X(f.x), Y(f.y), r * k, 0, 7); g.fill();
+      for (let i = 0; i < 9; i++) { g.fillStyle = ['#4A6339', '#56713F', '#344A2A'][i % 3]; g.beginPath(); g.arc(X(f.x + (rnd() - 0.5) * r * 1.2), Y(f.y + (rnd() - 0.5) * r * 1.2), r * k * (0.25 + rnd() * 0.3), 0, 7); g.fill(); }
+    });
+    by('pad').forEach((f) => { g.fillStyle = '#B4B1A8'; g.fillRect(X(f.x - 2.5), Y(f.y + 2.5), 5 * k, 5 * k); g.strokeStyle = '#EDEBE4'; g.lineWidth = 0.18 * k; g.beginPath(); g.arc(X(f.x), Y(f.y), 1.9 * k, 0, 7); g.stroke(); g.font = `600 ${2.2 * k}px IBM Plex Sans, sans-serif`; g.fillStyle = '#EDEBE4'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('H', X(f.x), Y(f.y)); });
+    // sensor grain
+    const id = g.getImageData(0, 0, W, H), d = id.data;
+    for (let i = 0; i < d.length; i += 4) { const n = (rnd() - 0.5) * 16; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+    g.putImageData(id, 0, 0);
+    this.ortho = cv;
+  },
+  drawRubble(g, f, X, Y, k, rnd, fine) {
+    g.beginPath(); f.pts.forEach((p, i) => (i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1])))); g.closePath(); g.fillStyle = '#8A8379'; g.fill();
+    const cols = ['#9A948A', '#7D776E', '#B0A99D', '#6A645C', '#8E7A66', '#A39C8F', '#5E5952', '#C2BBAE'];
+    const n = fine ? 2600 : 900;
+    for (let i = 0; i < n; i++) {
+      const x = f.cx + (rnd() - 0.5) * f.w * 1.08, y = f.cy + (rnd() - 0.5) * f.d * 1.1, s = fine ? (i < 900 ? 0.2 + rnd() * 1.3 : 0.05 + rnd() * 0.3) : 0.2 + rnd() * 1.3;
+      if (Math.hypot((x - f.cx) / 1.5, (y - f.cy) / 1.0) < 1.1) continue;
+      g.save(); g.translate(X(x), Y(y)); g.rotate(rnd() * 3.14); g.fillStyle = 'rgba(25,22,18,0.35)'; g.fillRect(0.12 * k, 0.12 * k, s * k, s * 0.6 * k); g.fillStyle = cols[Math.floor(rnd() * cols.length)]; g.fillRect(0, 0, s * k, s * 0.6 * k);
+      if (fine && s > 0.5) { g.fillStyle = 'rgba(255,255,255,0.12)'; g.fillRect(0, 0, s * k, 0.05 * k); }
+      g.restore();
+    }
+    g.strokeStyle = 'rgba(40,30,25,0.8)'; g.lineWidth = (fine ? 0.025 : 0.06) * k; for (let i = 0; i < (fine ? 90 : 40); i++) { const x = f.cx + (rnd() - 0.5) * f.w, y = f.cy + (rnd() - 0.5) * f.d; g.beginPath(); g.moveTo(X(x), Y(y)); g.lineTo(X(x + (rnd() - 0.5) * 2.5), Y(y + (rnd() - 0.5) * 2.5)); g.stroke(); }
+    const gr = mulberry32(31), radii = Array.from({ length: 22 }, () => 0.62 + gr() * 0.55);
+    const gapPath = (sx, sy) => { g.beginPath(); for (let j = 0; j < 22; j++) { const a = j / 22 * 6.283, r = radii[j], u = Math.cos(a) * 1.35 * r * sx, v = Math.sin(a) * 0.85 * r * sy, c = Math.cos(0.3), s2 = Math.sin(0.3); const px = X(f.cx + u * c - v * s2), py = Y(f.cy + u * s2 + v * c); j ? g.lineTo(px, py) : g.moveTo(px, py); } g.closePath(); };
+    g.fillStyle = 'rgba(22,19,15,0.5)'; gapPath(1.35, 1.4); g.fill();
+    g.fillStyle = '#100E0B'; gapPath(1, 1); g.fill();
+    if (fine) { for (let i = 0; i < 40; i++) { const a = gr() * 6.283, r = 0.6 + gr() * 0.5; g.fillStyle = ['#6A645C', '#9A948A', '#4a453f'][i % 3]; g.save(); g.translate(X(f.cx + Math.cos(a) * r * 1.2), Y(f.cy + Math.sin(a) * r * 0.8)); g.rotate(gr() * 3); g.fillRect(0, 0, (0.1 + gr() * 0.35) * k, (0.06 + gr() * 0.2) * k); g.restore(); } }
+  },
+  buildThermalField() {
+    const R = RASTER, w = R.w, h = R.h, n = w * h;
+    const base = [31.6, 29.2, 30.4, 37.0, 34.2, 34.6, 26.6, 27.4, 28.2, 32.8, 33.4, 35.0];
+    const solar = [1.0, 0.6, 0.8, 1.4, 1.1, 1.25, 0.08, 0.2, 0.35, 1.15, 1.1, 1.3];
+    let T = new Float32Array(n), K = new Float32Array(n);
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const c = R.cls[j * w + i], x = i * 0.5, y = j * 0.5; T[j * w + i] = base[c] + 0.7 * vnoise(x * 0.11 + 3.1 * vnoise(y * 0.07, 61), 60) + 0.4 * vnoise(y * 0.13, 62); K[j * w + i] = solar[c]; }
+    const blur = (a) => { const b = new Float32Array(n); for (let p = 0; p < 2; p++) { for (let j = 0; j < h; j++) { let s = 0; for (let i = -2; i < w + 2; i++) { const add = a[j * w + clamp(i + 2, 0, w - 1)], sub = a[j * w + clamp(i - 3, 0, w - 1)]; s += add - (i >= -2 + 5 ? sub : 0); if (i >= 0 && i < w) b[j * w + i] = s / 5; } } for (let i = 0; i < w; i++) { let s = 0; for (let j = -2; j < h + 2; j++) { const add = b[clamp(j + 2, 0, h - 1) * w + i], sub = b[clamp(j - 3, 0, h - 1) * w + i]; s += add - (j >= 3 ? sub : 0); if (j >= 0 && j < h) a[j * w + i] = s / 5; } } } return a; };
+    this.T0 = blur(T); this.K = blur(K);
+  },
+  sampleT(x, y, g) {
+    const R = RASTER, fx = (x - R.x0) / R.res - 0.5, fy = (R.y1 - y) / R.res - 0.5;
+    const i = Math.floor(fx), j = Math.floor(fy); if (i < 0 || j < 0 || i >= R.w - 1 || j >= R.h - 1) return 31;
+    const ax = fx - i, ay = fy - j, w = R.w, p = j * w + i, T = this.T0, K = this.K;
+    const t = (T[p] + K[p] * g) * (1 - ax) * (1 - ay) + (T[p + 1] + K[p + 1] * g) * ax * (1 - ay) + (T[p + w] + K[p + w] * g) * (1 - ax) * ay + (T[p + w + 1] + K[p + w + 1] * g) * ax * ay;
+    return t;
+  },
+  frame(now) {
+    if (now - this.lastRGB >= 33) { this.lastRGB = now; this.drawRGB(now); }
+    if (now - this.lastTH >= 115) { this.lastTH = now; this.drawTH(now); }
+  },
+  pose() { const d = S.drone; return { x: d.x, y: d.y, h: Math.max(2.5, d.alt_agl), hd: d.hdg * DEG }; },
+  sceneDynamic(g, t, ppm) {
+    // world-space dynamic objects (people, fire) drawn in ortho pixel space
+    if (!WORLD) return;
+    const P = WORLD, k = this.k, X = (x) => this.X(x), Y = (y) => this.Y(y);
+    // fire + smoke
+    const f = P.fire;
+    for (let i = 0; i < 26; i++) { const a = i * 2.39, r = 0.6 + (i % 7) * 0.55, fl = 0.5 + 0.5 * Math.sin(t * 9 + i * 1.7); g.fillStyle = i % 3 === 0 ? `rgba(255,214,90,${0.55 + 0.4 * fl})` : `rgba(240,110,20,${0.5 + 0.4 * fl})`; g.beginPath(); g.arc(X(f[0] + Math.cos(a) * r), Y(f[1] + Math.sin(a) * r * 0.8), (0.5 + 0.6 * fl) * k, 0, 7); g.fill(); }
+    for (let i = 0; i < 16; i++) { const age = ((t * 0.35 + i / 16) % 1), dx = age * 18, dy = age * 12, rr = (1.5 + age * 5) * k; g.fillStyle = `rgba(78,74,68,${0.42 * (1 - age)})`; g.beginPath(); g.arc(X(f[0] + 1 + dx + Math.sin(i * 3.1) * 1.5), Y(f[1] + 1 + dy + Math.cos(i * 2.3) * 1.5), rr, 0, 7); g.fill(); }
+    // S-01 lying person
+    const p1 = P.s01;
+    g.save(); g.translate(X(p1[0]), Y(p1[1])); g.rotate(0.5);
+    g.fillStyle = 'rgba(20,18,14,0.35)'; g.beginPath(); g.ellipse(0.18 * k, -0.18 * k, 0.95 * k, 0.32 * k, 0, 0, 7); g.fill();
+    g.fillStyle = '#2F3A55'; g.beginPath(); g.ellipse(0.45 * k, 0, 0.45 * k, 0.17 * k, 0, 0, 7); g.fill();
+    g.fillStyle = '#A3312B'; g.beginPath(); g.ellipse(-0.25 * k, 0, 0.42 * k, 0.24 * k, 0, 0, 7); g.fill();
+    g.fillStyle = '#3A2A20'; g.beginPath(); g.arc(-0.78 * k, 0, 0.13 * k, 0, 7); g.fill();
+    g.restore();
+    // S-03 standing, waving
+    const p3 = P.s03;
+    g.fillStyle = 'rgba(20,18,14,0.38)'; g.beginPath(); g.ellipse(X(p3[0] + 0.55), Y(p3[1] + 0.6), 0.75 * k, 0.22 * k, -0.75, 0, 7); g.fill();
+    g.fillStyle = '#C9A227'; g.beginPath(); g.ellipse(X(p3[0]), Y(p3[1]), 0.27 * k, 0.17 * k, 0.2, 0, 7); g.fill();
+    g.fillStyle = '#2A211B'; g.beginPath(); g.arc(X(p3[0]), Y(p3[1]), 0.11 * k, 0, 7); g.fill();
+    const wa = 0.9 * Math.sin(t * 6.5);
+    g.strokeStyle = '#C9A227'; g.lineWidth = 0.1 * k; g.lineCap = 'round'; g.beginPath(); g.moveTo(X(p3[0] + 0.22), Y(p3[1])); g.lineTo(X(p3[0] + 0.22 + 0.55 * Math.cos(wa)), Y(p3[1] + 0.55 * Math.sin(wa))); g.stroke();
+  },
+  drawRGB(now) {
+    const g = this.rgbCtx, W = 756, H = 426;
+    this.frm++;
+    if (FEED.slots.rgb.kind !== 'sim') { this.drawReal(g, W, H, 'rgb'); return; }
+    if (!WORLD || !this.ortho) { g.fillStyle = '#1B1D20'; g.fillRect(0, 0, W, H); if (!$('imgRGB').src) { g.fillStyle = '#8A929C'; g.font = '500 20px IBM Plex Mono, monospace'; g.textAlign = 'center'; g.fillText('NO VIDEO · waiting for stream', W / 2, H / 2); g.textAlign = 'left'; } this.drawBoxes(g, 'rgb', W, H, 2); this.hud(g, W, H, 'rgb'); return; }
+    const p = this.pose(), fw = 2 * p.h * Math.tan(33 * DEG), ppm = W / fw, t = SRC.missionTime() + (now % 100000) / 1e6;
+    g.save(); g.fillStyle = '#5a564a'; g.fillRect(0, 0, W, H);
+    g.translate(W / 2, H / 2); g.rotate(-p.hd); g.scale(ppm / this.k, ppm / this.k); g.translate(-this.X(p.x), -this.Y(p.y));
+    g.imageSmoothingEnabled = true; g.drawImage(this.ortho, 0, 0);
+    if (ppm > 40) for (const pt of this.patches || []) g.drawImage(pt.cv, this.X(pt.x0), this.Y(pt.y1), pt.w * this.k, pt.h * this.k);
+    this.sceneDynamic(g, now / 1000, ppm);
+    g.restore();
+    // sensor noise + slight vignette
+    g.globalAlpha = 0.06; g.drawImage(this.noise, -Math.random() * 200, -Math.random() * 200, 1100, 1100); g.globalAlpha = 1;
+    const vg = g.createRadialGradient(W / 2, H / 2, H * 0.45, W / 2, H / 2, W * 0.62); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.28)'); g.fillStyle = vg; g.fillRect(0, 0, W, H);
+    this.drawBoxes(g, 'rgb', W, H, 2);
+    this.hud(g, W, H, 'rgb');
+  },
+  drawTH(now) {
+    const g = this.thCtx, W = 568, H = 426;
+    this.thFrm++;
+    if (FEED.slots.thermal.kind !== 'sim') { this.drawReal(g, W, H, 'thermal'); return; }
+    if (!WORLD || !this.T0) { g.fillStyle = '#1B1D20'; g.fillRect(0, 0, W, H); if (!$('imgTH').src) { g.fillStyle = '#8A929C'; g.font = '500 20px IBM Plex Mono, monospace'; g.textAlign = 'center'; g.fillText('NO THERMAL STREAM', W / 2, H / 2); g.textAlign = 'left'; } this.drawBoxes(g, 'thermal', W, H, 2); this.hud(g, W, H, 'th'); const ts = S.thermalStats; if (ts) this.thStats(ts.min_c, ts.max_c, ts.spot_c, ts.bg_c); return; }
+    const p = this.pose(), fw = 2 * p.h * Math.tan(28.5 * DEG), mpp = fw / 160, sh = Math.sin(p.hd), ch = Math.cos(p.hd);
+    const gOff = S.fusion.bg_c - 31.2, buf = this.thBuf, P = WORLD, tt = now / 1000;
+    const fire = P.fire, s1 = P.s01, s3 = P.s03, gap = P.rubble;
+    let hot = -1e9, hotI = 0;
+    for (let j = 0; j < 120; j++) {
+      const v = (60 - j - 0.5) * mpp;
+      for (let i = 0; i < 160; i++) {
+        const u = (i - 80 + 0.5) * mpp;
+        const x = p.x + u * ch + v * sh, y = p.y - u * sh + v * ch;
+        let T = this.sampleT(x, y, gOff);
+        const df = (x - fire[0]) ** 2 + (y - fire[1]) ** 2;
+        if (df < 400) T = Math.max(T, 31 + 395 * Math.exp(-df / (2 * 1.9 * 1.9)) * (0.92 + 0.08 * Math.sin(tt * 11 + i)) + 18 * Math.exp(-df / (2 * 6 * 6)));
+        let dx = x - s1[0], dy = y - s1[1];
+        if (dx * dx + dy * dy < 4) { const c = Math.cos(0.5), s = Math.sin(0.5), a = dx * c + dy * s, b = -dx * s + dy * c, e = (a / 0.85) ** 2 + (b / 0.27) ** 2; if (e < 1.6) T = lerp(T, 34.6, clamp(1.6 - e, 0, 1)); }
+        dx = x - s3[0]; dy = y - s3[1];
+        if (dx * dx + dy * dy < 1) { const e = (dx * dx + dy * dy) / 0.12; if (e < 1.6) T = lerp(T, 34.1, clamp(1.6 - e, 0, 1)); }
+        dx = x - gap[0]; dy = y - gap[1] + 1.5;
+        if (dx * dx + dy * dy < 4) { const a = dx * 0.955 + dy * 0.296, b = -dx * 0.296 + dy * 0.955, e = (a / 1.45) ** 2 + (b / 0.95) ** 2; if (e < 1) T -= 1.8 * (1 - e) * (0.8 + 0.2 * Math.sin(Math.atan2(b, a) * 5)); }
+        T += (Math.random() - 0.5) * 0.3 + this.fpn[i];
+        const idx = j * 160 + i; buf[idx] = T; if (T > hot) { hot = T; hotI = idx; }
+      }
+    }
+    const sorted = Float32Array.from(buf).sort();
+    let lo = sorted[Math.floor(0.01 * 19200)], hi = sorted[Math.floor(0.955 * 19200)];
+    if (hi - lo < 3) { const m = (hi + lo) / 2; lo = m - 1.5; hi = m + 1.5; }
+    const d = this.thImg.data, span = hi - lo;
+    for (let i = 0; i < 19200; i++) { const v = clamp(Math.round((buf[i] - lo) / span * 255), 0, 255) * 3; d[i * 4] = IRONBOW[v]; d[i * 4 + 1] = IRONBOW[v + 1]; d[i * 4 + 2] = IRONBOW[v + 2]; d[i * 4 + 3] = 255; }
+    this.thOffCtx.putImageData(this.thImg, 0, 0);
+    g.imageSmoothingEnabled = true; g.drawImage(this.thOff, 0, 0, W, H);
+    // hottest pixel marker + centre spot
+    const hx = (hotI % 160 + 0.5) * W / 160, hy = (Math.floor(hotI / 160) + 0.5) * H / 120;
+    g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.moveTo(hx, hy - 9); g.lineTo(hx + 7, hy + 5); g.lineTo(hx - 7, hy + 5); g.closePath(); g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 2; g.beginPath(); g.moveTo(W / 2 - 14, H / 2); g.lineTo(W / 2 - 5, H / 2); g.moveTo(W / 2 + 5, H / 2); g.lineTo(W / 2 + 14, H / 2); g.moveTo(W / 2, H / 2 - 14); g.lineTo(W / 2, H / 2 - 5); g.moveTo(W / 2, H / 2 + 5); g.lineTo(W / 2, H / 2 + 14); g.stroke();
+    const spot = buf[60 * 160 + 80];
+    this.thStats(sorted[Math.floor(0.01 * 19200)], hot, spot, sorted[9600]);
+    this.thRange = [lo, hi];
+    this.drawBoxes(g, 'thermal', W, H, 2);
+    this.hud(g, W, H, 'th');
+  },
+  /* ---------- real camera / stream drawn into the same canvas, overlays kept ---------- */
+  drawReal(g, W, H, slot) {
+    const f = FEED.slots[slot], el = f.el;
+    g.fillStyle = '#1B1D20'; g.fillRect(0, 0, W, H);
+    const msg = (t) => { g.fillStyle = '#8A929C'; g.font = '500 20px IBM Plex Mono, monospace'; g.textAlign = 'center'; g.fillText(t, W / 2, H / 2); g.textAlign = 'left'; };
+    if (!FEED.ready(slot)) { msg(f.error ? 'NO SIGNAL · ' + f.error : 'CONNECTING · ' + (f.label || '')); this.hud(g, W, H, slot === 'rgb' ? 'rgb' : 'th'); return; }
+    const iw = el.videoWidth || el.naturalWidth, ih = el.videoHeight || el.naturalHeight;
+    if (slot === 'thermal') {
+      // grayscale sources (PureThermal / Lepton Y8) are false-coloured with ironbow; colour sources are shown as-is
+      const o = this.thOffCtx; o.drawImage(el, 0, 0, 160, 120);
+      let done = false;
+      try {
+        const id = o.getImageData(0, 0, 160, 120), d = id.data; let chroma = 0, n = 0;
+        for (let i = 0; i < d.length; i += 4 * 37) { chroma += Math.abs(d[i] - d[i + 1]) + Math.abs(d[i + 1] - d[i + 2]); n++; }
+        if (chroma / n < 10) {
+          const lum = new Uint8Array(19200); for (let i = 0; i < 19200; i++) lum[i] = d[i * 4 + 1];
+          const sorted = Uint8Array.from(lum).sort(), lo = sorted[192], hi = Math.max(lo + 8, sorted[19008]);
+          for (let i = 0; i < 19200; i++) { const v = clamp(Math.round((lum[i] - lo) / (hi - lo) * 255), 0, 255) * 3; d[i * 4] = IRONBOW[v]; d[i * 4 + 1] = IRONBOW[v + 1]; d[i * 4 + 2] = IRONBOW[v + 2]; }
+          o.putImageData(id, 0, 0); g.imageSmoothingEnabled = true; g.drawImage(this.thOff, 0, 0, W, H); done = true;
+        }
+      } catch (e) { /* cross-origin stream without CORS: pixels unreadable, draw as-is */ }
+      if (!done) { const s = Math.max(W / iw, H / ih); g.drawImage(el, (W - iw * s) / 2, (H - ih * s) / 2, iw * s, ih * s); }
+      $('thMax').textContent = '—'; $('thMid').textContent = 'uncal.'; $('thMin').textContent = '—';
+      ['thSpot', 'thHot', 'thBg'].forEach((id) => ($(id).textContent = '—'));
+    } else {
+      const s = Math.max(W / iw, H / ih); g.drawImage(el, (W - iw * s) / 2, (H - ih * s) / 2, iw * s, ih * s);
+    }
+    if (SRC instanceof LiveSource) this.drawBoxes(g, slot, W, H, 2); // simulated boxes would not match real video
+    this.hud(g, W, H, slot === 'rgb' ? 'rgb' : 'th');
+    const info = $(slot === 'rgb' ? 'rgbInfo' : 'thInfo'), txt = iw + '×' + ih + ' · ' + (f.kind === 'device' ? 'USB camera' : 'network stream');
+    if (info.textContent !== txt) info.textContent = txt;
+  },
+  thStats(mn, mx, spot, bg) {
+    const lo = this.thRange ? this.thRange[0] : mn, hi = this.thRange ? this.thRange[1] : mx;
+    $('thMax').textContent = hi.toFixed(1) + ' °C'; $('thMid').textContent = ((hi + lo) / 2).toFixed(1); $('thMin').textContent = lo.toFixed(1) + ' °C';
+    $('thSpot').innerHTML = spot.toFixed(1) + '<span class="u">°C</span>'; $('thHot').innerHTML = mx.toFixed(1) + '<span class="u">°C</span>'; $('thBg').innerHTML = bg.toFixed(1) + '<span class="u">°C</span>';
+  },
+  drawBoxes(g, cam, W, H, dpr) {
+    const det = S.det[cam]; if (!det || !det.boxes) return;
+    const sx = W / det.w, sy = H / det.h, d = S.drone, hd = d.hdg * DEG;
+    const fw = 2 * Math.max(2.5, d.alt_agl) * Math.tan((cam === 'rgb' ? 33 : 28.5) * DEG), ppm = det.w / fw;
+    g.font = `500 ${cam === 'rgb' ? 19 : 18}px IBM Plex Mono, monospace`; g.textBaseline = 'top';
+    for (const b of det.boxes) {
+      let col = '#FFFFFF', tag = '';
+      if (b.cls === 'fire') col = '#E53935';
+      else if (b.cls === 'rubble_gap' || b.cls === 'debris') col = '#F0A020';
+      else if (b.cls === 'person') {
+        // back-project box centre to the ground to match it with a geo-tagged event
+        const u = b.x + b.w / 2 - det.w / 2, v = det.h / 2 - (b.y + b.h / 2), rgt = u / ppm, fwd = v / ppm;
+        const x = d.x + rgt * Math.cos(hd) + fwd * Math.sin(hd), y = d.y - rgt * Math.sin(hd) + fwd * Math.cos(hd);
+        let best = null, bd = 8; for (const e of S.events) if (e.type === 'person') { const dd = Math.hypot(e.x - x, e.y - y); if (dd < bd) { bd = dd; best = e; } }
+        if (best) { col = best.triage === 'RED' ? '#E53935' : best.triage === 'YELLOW' ? '#F0A020' : '#43A047'; tag = ' ' + best.label; }
+      }
+      const x = b.x * sx, y = b.y * sy, w = Math.max(10, b.w * sx), h = Math.max(10, b.h * sy);
+      g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineWidth = 4; g.strokeRect(x, y, w, h);
+      g.strokeStyle = col; g.lineWidth = 2.2; g.strokeRect(x, y, w, h);
+      const txt = b.cls + ' ' + b.conf.toFixed(2) + tag, tw = g.measureText(txt).width + 10;
+      const ty = y - 26 < 0 ? y + h + 2 : y - 26;
+      g.fillStyle = col; g.fillRect(x - 1, ty, tw, 24); g.fillStyle = col === '#FFFFFF' || col === '#F0A020' ? '#111' : '#fff'; g.fillText(txt, x + 4, ty + 3);
+    }
+  },
+  hud(g, W, H, kind) {
+    const d = S.drone, now = SRC.nowMs(), ms = pad(Math.floor(now % 1000), 3);
+    g.font = '500 17px IBM Plex Mono, monospace'; g.textBaseline = 'middle';
+    const box = (x, y, txt, align) => { const tw = g.measureText(txt).width; const bx = align === 'r' ? x - tw - 12 : x; g.fillStyle = 'rgba(10,12,14,0.62)'; g.fillRect(bx, y, tw + 12, 24); g.fillStyle = '#F2F4F6'; g.fillText(txt, bx + 6, y + 12.5); };
+    if (kind === 'rgb') {
+      box(8, 8, 'ALT ' + d.alt_agl.toFixed(1) + ' m  HDG ' + pad(Math.round(d.hdg) % 360, 3) + '°  GS ' + d.gs.toFixed(1) + ' m/s');
+      box(W - 8, 8, 'F ' + pad(this.frm, 6), 'r');
+      box(8, H - 32, '2026-10-05 ' + istHMS(now) + '.' + ms + ' IST');
+      box(W - 8, H - 32, fmtLat(d.lat) + ' ' + fmtLon(d.lon), 'r');
+      g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 2; g.beginPath(); g.moveTo(W / 2 - 16, H / 2); g.lineTo(W / 2 - 6, H / 2); g.moveTo(W / 2 + 6, H / 2); g.lineTo(W / 2 + 16, H / 2); g.moveTo(W / 2, H / 2 - 16); g.lineTo(W / 2, H / 2 - 6); g.moveTo(W / 2, H / 2 + 6); g.lineTo(W / 2, H / 2 + 16); g.stroke();
+      $('rgbFrm').textContent = 'F ' + pad(this.frm, 6);
+    } else {
+      box(8, 8, S.fusion.mode === 'rgb_led' ? 'AGC · w_th 0.2 · crossover' : 'AGC · w_th 0.5');
+      box(8, H - 32, istHMS(now) + '.' + ms);
+      box(W - 8, 8, 'F ' + pad(this.thFrm, 6), 'r');
+      $('thFrm').textContent = 'F ' + pad(this.thFrm, 6);
+    }
+  }
+};
+
+/* =====================================================================================
+   VIDEO SOURCES  — sim | camera on this PC (getUserMedia / UVC) | network stream (MJPEG, mp4, webm)
+   ===================================================================================== */
+const FEED = {
+  slots: { rgb: { kind: 'sim' }, thermal: { kind: 'sim' } },
+  devices: [],
+  init() {
+    $('btnCamSrc').onclick = () => ($('srcPop').classList.contains('show') ? $('srcPop').classList.remove('show') : this.open());
+    $('spCancel').onclick = () => $('srcPop').classList.remove('show');
+    $('spScan').onclick = () => this.scan(true);
+    $('spApply').onclick = () => this.apply();
+    ['spRgb', 'spTh'].forEach((id) => ($(id).onchange = () => this.syncUrlFields()));
+    if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', () => { if ($('srcPop').classList.contains('show')) this.scan(false); });
+    // URL parameters win, then the last saved choice
+    let saved = null; try { saved = JSON.parse(localStorage.getItem('garuda.feeds') || 'null'); } catch (e) { }
+    const fromQ = (k) => { const v = Q.get(k); if (!v) return null; return v.startsWith('device:') ? { kind: 'device', deviceId: v.slice(7) } : { kind: 'url', url: v }; };
+    const cfg = { rgb: fromQ('rgb') || (saved && saved.rgb) || { kind: 'sim' }, thermal: fromQ('thermal') || (saved && saved.thermal) || { kind: 'sim' } };
+    for (const slot of ['rgb', 'thermal']) if (cfg[slot].kind !== 'sim') this.set(slot, cfg[slot], true);
+    this.labels();
+  },
+  async scan(ask) {
+    $('spErr').style.display = 'none';
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) { this.err('This browser cannot access cameras. Use Chrome or Edge.'); return; }
+    try {
+      let list = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
+      if (ask && (!list.length || !list[0].label)) { const st = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); st.getTracks().forEach((t) => t.stop()); list = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput'); }
+      this.devices = list;
+      if (ask && !list.length) this.err('No camera found on this PC. Put the camera in webcam / PC-camera mode, or use Network stream.');
+    } catch (e) { this.err(e.name === 'NotAllowedError' ? 'Camera permission was blocked. Allow it from the camera icon in the address bar.' : e.name === 'NotFoundError' ? 'No camera found on this PC. Put the camera in webcam / PC-camera mode, or use Network stream.' : 'Camera error: ' + e.message); }
+    this.fill();
+  },
+  fill() {
+    const opts = (slot) => {
+      const cur = this.slots[slot];
+      const o = ['<option value="sim">Simulated</option>'];
+      this.devices.forEach((d, i) => o.push(`<option value="device:${esc(d.deviceId)}">${esc(d.label || 'Camera ' + (i + 1))}</option>`));
+      if (cur.kind === 'device' && !this.devices.some((d) => d.deviceId === cur.deviceId)) o.push(`<option value="device:${esc(cur.deviceId)}">${esc(cur.label || 'Saved camera')}</option>`);
+      o.push('<option value="url">Network stream (URL)…</option>');
+      return o.join('');
+    };
+    for (const [slot, sel, url] of [['rgb', 'spRgb', 'spRgbUrl'], ['thermal', 'spTh', 'spThUrl']]) {
+      const c = this.slots[slot], keep = $(sel).value; $(sel).innerHTML = opts(slot);
+      $(sel).value = $('srcPop').classList.contains('show') && keep && [...$(sel).options].some((o) => o.value === keep) ? keep : c.kind === 'sim' ? 'sim' : c.kind === 'url' ? 'url' : 'device:' + c.deviceId;
+      if (c.kind === 'url' && !$(url).value) $(url).value = c.url;
+    }
+    this.syncUrlFields();
+  },
+  syncUrlFields() { $('spRgbUrl').style.display = $('spRgb').value === 'url' ? '' : 'none'; $('spThUrl').style.display = $('spTh').value === 'url' ? '' : 'none'; },
+  err(m) { $('spErr').textContent = m; $('spErr').style.display = 'block'; },
+  open() { $('spRgb').value = ''; $('spTh').value = ''; this.fill(); $('srcPop').classList.add('show'); this.scan(false); },
+  apply() {
+    const read = (sel, url) => { const v = $(sel).value; if (v === 'sim') return { kind: 'sim' }; if (v === 'url') return { kind: 'url', url: $(url).value.trim() }; return { kind: 'device', deviceId: v.slice(7) }; };
+    const r = read('spRgb', 'spRgbUrl'), t = read('spTh', 'spThUrl');
+    for (const c of [r, t]) if (c.kind === 'url' && !/^https?:\/\//i.test(c.url)) { this.err(/^rtsp:/i.test(c.url) ? 'Browsers cannot open RTSP directly. Re-stream it as MJPEG or HLS (for example with go2rtc or MediaMTX) and use that http:// URL.' : 'Enter a full http:// or https:// stream URL.'); return; }
+    if (r.kind === 'device' && t.kind === 'device' && r.deviceId === t.deviceId) { this.err('RGB and Thermal cannot use the same camera.'); return; }
+    $('srcPop').classList.remove('show');
+    this.set('rgb', r); this.set('thermal', t);
+  },
+  stop(slot) {
+    const f = this.slots[slot];
+    if (f.stream) f.stream.getTracks().forEach((t) => t.stop());
+    if (f.el) { if (f.el.tagName === 'IMG') f.el.removeAttribute('src'); f.el.remove(); }
+  },
+  same(a, b) { return a.kind === b.kind && (a.kind === 'sim' || (a.kind === 'url' ? a.url === b.url : a.deviceId === b.deviceId)); },
+  async set(slot, cfg, quiet) {
+    const prev = this.slots[slot];
+    if (!quiet && this.same(prev, cfg) && !prev.error) return;
+    this.stop(slot);
+    const f = { kind: cfg.kind, deviceId: cfg.deviceId, url: cfg.url, label: cfg.label || '' };
+    this.slots[slot] = f; this.labels();
+    const name = slot === 'rgb' ? 'RGB' : 'Thermal';
+    const log = (m, lv) => ingest({ type: 'log', data: { ts_ms: SRC.nowMs(), src: 'CAM', msg: m, level: lv || 'info' } });
+    if (cfg.kind === 'sim') { $(slot === 'rgb' ? 'rgbInfo' : 'thInfo').textContent = slot === 'rgb' ? '1280×720 · 30 fps' : '160×120 · 8.7 Hz · ironbow'; this.save(); if (!quiet) log(name + ' feed: simulated'); return; }
+    try {
+      if (cfg.kind === 'device') {
+        const want = slot === 'rgb' ? { width: { ideal: 1280 }, height: { ideal: 720 } } : {};
+        const st = await navigator.mediaDevices.getUserMedia({ video: Object.assign({ deviceId: { exact: cfg.deviceId } }, want), audio: false });
+        const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.autoplay = true; v.srcObject = st;
+        $('camHost').appendChild(v); await v.play();
+        f.stream = st; f.el = v; f.label = st.getVideoTracks()[0].label || 'USB camera';
+        st.getVideoTracks()[0].addEventListener('ended', () => { f.error = 'camera disconnected'; log(name + ' camera disconnected', 'error'); });
+      } else {
+        const isVid = /\.(mp4|webm|ogv|mov)(\?|$)/i.test(cfg.url);
+        const el = document.createElement(isVid ? 'video' : 'img');
+        if (isVid) { el.muted = true; el.loop = true; el.playsInline = true; el.autoplay = true; }
+        el.onerror = () => { f.error = 'stream unreachable'; log(name + ' stream unreachable: ' + cfg.url, 'error'); };
+        el.src = cfg.url; $('camHost').appendChild(el); if (isVid) el.play().catch(() => { });
+        f.el = el; f.label = cfg.url.replace(/^https?:\/\//, '');
+      }
+      this.labels(); this.save();
+      log(name + ' feed: ' + f.label, 'ok');
+    } catch (e) {
+      f.error = e.name === 'NotAllowedError' ? 'permission blocked' : e.name === 'NotReadableError' ? 'camera busy in another app' : (e.name === 'OverconstrainedError' || e.name === 'NotFoundError') ? 'camera not found' : e.message;
+      log(name + ' camera failed: ' + f.error, 'error'); this.labels();
+    }
+  },
+  ready(slot) { const el = this.slots[slot].el; if (!el) return false; return el.tagName === 'VIDEO' ? el.readyState >= 2 && el.videoWidth > 0 : el.complete && el.naturalWidth > 0; },
+  labels() {
+    const r = this.slots.rgb, t = this.slots.thermal;
+    const short = (f) => (f.kind === 'sim' ? 'sim' : (f.label || (f.kind === 'url' ? 'stream' : 'USB')).replace(/\s*\(.*\)$/, '').slice(0, 20));
+    $('camSrc').textContent = r.kind === 'sim' && t.kind === 'sim' ? 'Vision Pi · Hailo-8' : 'RGB ' + short(r) + ' · TH ' + short(t);
+  },
+  save() { try { const c = (f) => (f.kind === 'sim' ? { kind: 'sim' } : f.kind === 'url' ? { kind: 'url', url: f.url } : { kind: 'device', deviceId: f.deviceId, label: f.label }); localStorage.setItem('garuda.feeds', JSON.stringify({ rgb: c(this.slots.rgb), thermal: c(this.slots.thermal) })); } catch (e) { } }
+};
+
+/* =====================================================================================
+   PANELS, TIMELINE, LOG, ROVER, REPORT
+   ===================================================================================== */
+const SENSORS = [['rgb', 'RGB'], ['thermal', 'Thermal'], ['depth', 'Depth'], ['lidar', 'LiDAR 360°'], ['range', 'Rangefinder'], ['flow', 'Optical flow']];
+const UI = {
+  lastPanel: 0, lastTL: 0, lastRover: 0, lastTop: 0, logN: -1,
+  init() {
+    $('sensList').innerHTML = SENSORS.map(([k, n]) => `<div><i class="dot g" id="sd_${k}"></i>${n}<span class="mono" id="sr_${k}">—</span></div>`).join('');
+    $('alertList').addEventListener('click', (e) => {
+      const b = e.target.closest('.ack'); const row = e.target.closest('.al');
+      if (b) { e.stopPropagation(); SRC.send({ cmd: 'ack', event_id: b.dataset.id, operator: OPERATOR }); if (SRC instanceof LiveSource) ingest({ type: 'ack', data: { event_id: b.dataset.id, operator: OPERATOR, ts_ms: SRC.nowMs() } }); return; }
+      if (row) this.select(row.dataset.id, true);
+    });
+    $('btnRTL').onclick = () => this.confirm('RETURN TO LAUNCH', 'Command GRD-01 to abandon the grid and return to the launch point at 20.0 m, then land.<br><br>Scout Rover will be retracted first if deployed.', 'Confirm RTL', () => SRC.send({ cmd: 'rtl' }));
+    $('btnAbort').onclick = () => this.confirm('ABORT MISSION', 'Command GRD-01 to stop and <b>land at its current position</b>.<br><br>Use only if continuing the flight is unsafe.', 'Confirm ABORT', () => SRC.send({ cmd: 'abort' }));
+    $('cfCancel').onclick = () => $('confirmDlg').classList.remove('show');
+    $('btnReport').onclick = () => this.report();
+    $('repClose').onclick = () => $('report').classList.remove('show');
+    $('repPrint').onclick = () => window.print();
+    $('footSrc').textContent = SRC.label + ' · build 0.9.3';
+    if (SRC instanceof LiveSource) $('foot').firstElementChild.textContent = 'Live data · ' + SRC.url;
+  },
+  confirm(title, body, okTxt, fn) {
+    $('cfTitle').textContent = title; $('cfBody').innerHTML = body; $('cfOk').textContent = okTxt;
+    $('cfOk').onclick = () => { $('confirmDlg').classList.remove('show'); fn(); };
+    $('confirmDlg').classList.add('show');
+  },
+  select(id, center) {
+    S.selected = id; S.dirty.events = true; S.dirty.routes = true;
+    const e = S.events.find((x) => x.event_id === id);
+    if (e && center) { MAP.setFollow(false); MAP.view.cx = e.x + 20; MAP.view.cy = e.y - 10; MAP.applyView(); }
+  },
+  reset() { this.logN = -1; $('logBox').innerHTML = ''; MAP.reset && MAP.g.base && MAP.reset(); },
+  frame(now) {
+    if (S.dirty.site && S.site) { S.dirty.site = false; MAP.onSite(); CAM.onSite(); }
+    if (S.dirty.mission) { S.dirty.mission = false; MAP.onMission(); MAP.renderMarks(); }
+    MAP.frame();
+    if (S.dirty.events) { S.dirty.events = false; this.renderAlerts(); }
+    if (S.dirty.log) { S.dirty.log = false; this.renderLog(); }
+    CAM.frame(now);
+    if (now - this.lastTop > 100) { this.lastTop = now; this.renderTop(); this.renderLeft(); }
+    if (now - this.lastRover > 90) { this.lastRover = now; this.renderRover(); }
+    if (now - this.lastTL > 250) { this.lastTL = now; this.renderTimeline(); }
+  },
+  renderTop() {
+    const now = SRC.nowMs(), t = SRC.missionTime();
+    $('tbElapsed').textContent = 'T+' + fmtT(t, true);
+    $('tbIST').textContent = istHMS(now); $('tbUTC').textContent = utcHMS(now);
+    { const fs = SRC.label + " · build 0.9.4"; if ($("footSrc").textContent !== fs) $("footSrc").textContent = fs; }
+    const L = S.links;
+    const pill = (id, label, l, extra) => {
+      const el = $(id), off = l.st === 'off';
+      el.className = 'pill' + (off ? ' off' : l.st === 'warn' ? ' warn' : '');
+      el.innerHTML = `<i class="dot"></i>${label}<span class="mono">${off ? 'OFFLINE' + (extra || '') : (l.rssi != null ? (l.rssi < 0 ? '−' : '') + Math.abs(l.rssi) + ' dBm' : 'OK')}</span>`;
+    };
+    pill('lkSik', 'TELEMETRY 433 MHz', L.sik);
+    pill('lkLora', 'LoRa 433 MHz', L.lora);
+    pill('lkWifi', 'Wi-Fi/5G', L.wifi, ' · Q ' + L.queue);
+    if (L.wifi.st !== 'off' && L.queue > 0) $('lkWifi').querySelector('.mono').textContent = 'SYNC · Q ' + L.queue;
+  },
+  renderLeft() {
+    const d = S.drone, set = (id, html) => { const el = $(id); if (el._v !== html) { el._v = html; el.innerHTML = html; } };
+    const u = (s) => `<span class="u">${s}</span>`;
+    document.querySelectorAll('#modeBar div').forEach((el) => { const on = el.dataset.m === d.mode || (el.dataset.m === 'RTL' && (d.mode === 'RTL')); el.className = on ? 'on' + (el.dataset.m === 'RTL' ? ' rtl' : '') : ''; });
+    set('stArm', d.armed ? 'ARMED' : 'DISARMED'); $('stArm').className = 'stat ' + (d.armed ? 'a' : 'n');
+    const phase = ['MISSION', 'INVESTIGATE', 'ROVER DEPLOY', 'RTL'].includes(d.mode) ? (d.mode === 'RTL' && d.px4_mode === 'AUTO.LAND' ? 'LANDING' : 'AIRBORNE') : d.mode;
+    set('stPhase', phase); $('stPhase').className = 'stat ' + (phase === 'AIRBORNE' || phase === 'TAKEOFF' || phase === 'LANDING' ? 'b' : phase === 'LAND' ? 'r' : 'n');
+    set('stPx4', d.px4_mode);
+    set('vAlt', d.alt_agl.toFixed(1) + u('m')); set('vAmsl', d.alt_amsl.toFixed(1) + u('m'));
+    set('vGs', d.gs.toFixed(1) + u('m/s')); set('vVs', (d.vs >= 0 ? '+' : '−') + Math.abs(d.vs).toFixed(1) + u('m/s'));
+    set('vHdg', pad(Math.round(d.hdg) % 360, 3) + u('°')); set('vHome', Math.round(d.dist_home) + u('m'));
+    set('vGps', d.gps.fix + ' · ' + d.gps.sats + u('sats')); set('vHdop', (+d.gps.hdop).toFixed(2));
+    const b = S.battery;
+    set('vBv', b.v.toFixed(1) + u('V')); set('vBp', Math.floor(b.pct) + u('%')); set('vBa', b.a.toFixed(1) + u('A'));
+    set('vBt', b.remaining_s == null ? '--:--' : pad(Math.floor(b.remaining_s / 60)) + ':' + pad(Math.floor(b.remaining_s % 60)));
+    $('vBbar').style.width = clamp(b.pct, 0, 100) + '%'; $('vBbar').style.background = b.pct > 50 ? 'var(--green)' : b.pct > 30 ? 'var(--amber)' : 'var(--red)';
+    set('vBcell', b.cell_min.toFixed(2) + ' V'); set('vBused', Math.round(b.used_mah) + ' mAh');
+    const c = S.compute, tc = (v) => `<span style="color:${v >= 70 ? '#A86400' : 'inherit'}">${(+v).toFixed(0)}<span class="u">°C</span></span>`;
+    set('cVc', c.vision.cpu + u('%')); set('cVt', tc(c.vision.temp)); set('cVs', `<span class="mono">AI ${c.vision.fps} FPS</span>`);
+    set('cNc', c.nav.cpu + u('%')); set('cNt', tc(c.nav.temp)); set('cMc', c.mission.cpu + u('%')); set('cMt', tc(c.mission.temp));
+    set('cNs', `<span class="mono">${d.armed ? 'OFFBOARD 50 Hz' : 'uXRCE OK'}</span>`); set('cMs', `<span class="mono">${S.rover.state !== 'DOCKED' ? 'ROVER CTRL' : 'DB OK · ' + S.events.length + ' ev'}</span>`);
+    for (const [k] of SENSORS) { const s = S.sensors[k]; if (!s) continue; const cls = s.st === 'ok' ? 'g' : s.st === 'warn' ? 'a' : s.st === 'fail' ? 'r' : 'n'; const dot = $('sd_' + k); if (dot.className !== 'dot ' + cls) dot.className = 'dot ' + cls; set('sr_' + k, s.rate); }
+    const f = S.fusion, rl = f.mode === 'rgb_led';
+    const segs = $('fusSeg').children; segs[0].className = rl ? '' : 'on'; segs[1].className = rl ? 'on warn' : '';
+    set('fBg', f.bg_c.toFixed(1) + u('°C')); set('fCt', f.contrast_c.toFixed(1) + u('°C')); set('fW', f.w_rgb.toFixed(1) + ' / ' + f.w_th.toFixed(1));
+    this.renderProx();
+    // coverage box + drone readout
+    const p = S.progress;
+    set('covPct', p.coverage.toFixed(1) + u('%'));
+    set('covSub', p.covered_ha.toFixed(2) + ' / ' + (S.mission.area_ha || 0).toFixed(2) + ' ha · line ' + p.line + '/' + p.lines);
+    $('drLL').textContent = fmtLat(d.lat) + ', ' + fmtLon(d.lon) + ' · ' + d.alt_agl.toFixed(1) + ' m AGL';
+  },
+  renderProx() {
+    const cv = $('cvProx'), g = cv.getContext('2d'), W = 252, C = W / 2, R = 116, sc = R / 12;
+    const sec = S.obstacles.sectors || [];
+    g.clearRect(0, 0, W, W);
+    g.strokeStyle = '#D9DCE1'; g.lineWidth = 1.5;
+    [4, 8, 12].forEach((r) => { g.beginPath(); g.arc(C, C, r * sc, 0, 7); g.setLineDash(r === 4 ? [5, 4] : []); g.strokeStyle = r === 4 ? '#E5A3A3' : '#D9DCE1'; g.stroke(); });
+    g.setLineDash([]);
+    g.strokeStyle = '#E6E8EC'; g.lineWidth = 1; for (let a = 0; a < 360; a += 45) { g.beginPath(); g.moveTo(C, C); g.lineTo(C + Math.sin(a * DEG) * R, C - Math.cos(a * DEG) * R); g.stroke(); }
+    // free-space polygon
+    g.beginPath(); for (let i = 0; i < 72; i++) { const a = (i * 5) * DEG, r = (sec[i] || 12) * sc; const x = C + Math.sin(a) * r, y = C - Math.cos(a) * r; i ? g.lineTo(x, y) : g.moveTo(x, y); } g.closePath(); g.fillStyle = 'rgba(21,101,192,0.06)'; g.fill();
+    let mn = 12, mi = -1;
+    for (let i = 0; i < 72; i++) {
+      const r = sec[i]; if (r == null || r >= 12) continue; if (r < mn) { mn = r; mi = i; }
+      const a0 = (i * 5 - 2.5 - 90) * DEG, a1 = (i * 5 + 2.5 - 90) * DEG;
+      g.strokeStyle = r < 4 ? '#C62828' : r < 6.5 ? '#E08A00' : '#4D5560'; g.lineWidth = 6; g.beginPath(); g.arc(C, C, r * sc, a0, a1); g.stroke();
+    }
+    g.fillStyle = '#1565C0'; g.beginPath(); g.moveTo(C, C - 11); g.lineTo(C + 7, C + 8); g.lineTo(C, C + 4); g.lineTo(C - 7, C + 8); g.closePath(); g.fill();
+    g.fillStyle = '#7A828D'; g.font = '500 17px IBM Plex Mono, monospace'; g.textAlign = 'center'; g.fillText('0°', C, 14); g.textAlign = 'left';
+    g.font = '400 15px IBM Plex Mono, monospace'; g.fillText('4', C + 4 * sc * 0.72 + 2, C + 4 * sc * 0.72 + 12); g.fillText('12 m', C + R * 0.71 - 6, C + R * 0.71 + 4);
+    const u = (s) => `<span class="u">${s}</span>`;
+    const st = $('pxState');
+    if (mi >= 0) { $('pxMin').innerHTML = mn.toFixed(1) + u('m'); $('pxSec').innerHTML = pad(mi * 5, 3) + u('°'); const h = mn < 4 ? '<span class="stat r">AVOID</span>' : mn < 6.5 ? '<span class="stat a">CAUTION</span>' : '<span class="stat g">CLEAR</span>'; if (st._v !== h) { st._v = h; st.innerHTML = h; } }
+    else { $('pxMin').innerHTML = '&gt;12' + u('m'); $('pxSec').textContent = '—'; const h = '<span class="stat g">CLEAR</span>'; if (st._v !== h) { st._v = h; st.innerHTML = h; } }
+  },
+  renderAlerts() {
+    const list = $('alertList'), ev = S.events;
+    if (!ev.length) { list.innerHTML = '<div class="al-empty">No events. Monitoring.</div>'; $('alSum').innerHTML = ''; return; }
+    const now = performance.now();
+    const hz = { fire: 'Fire · hazard zone', debris: 'Debris · road blocked', flood: 'Flood', smoke: 'Smoke' };
+    list.innerHTML = ev.map((e) => {
+      const cls = e.type === 'person' ? e.triage[0] : (e.type === 'fire' ? 'R' : 'Y');
+      const pill = e.type === 'person' ? `<span class="stat ${cls === 'R' ? 'r' : cls === 'Y' ? 'a' : 'g'}">${e.triage}</span>` : `<span class="stat n">HAZARD</span>`;
+      const ty = e.type === 'person' ? (e.sources.includes('uwb') ? 'Person · breathing (UWB)' : 'Person · ' + (e.sources.length > 1 ? 'fused' : e.sources[0])) : hz[e.type] || e.type;
+      const near = (e.nearby_hazards || []).filter((n) => n.type !== 'flood' || n.dist_m < 40).slice(0, 1).map((n) => n.type + ' ' + n.dist_m + ' m').join('');
+      const flash = !e._flashed && !e.acked && (cls === 'R' || cls === 'Y') && now - e._new < 1500 ? (cls === 'R' ? ' flash' : ' flashA') : '';
+      e._flashed = true;
+      const l3 = [e.event_id, e.sources.join('+'), e.via ? e.via + ' ✓' : '', e.snap === 'queued' ? 'snap queued' : 'snap synced', near].filter(Boolean).join(' · ');
+      return `<div class="al ${cls}${e.acked ? ' isack' : ''}${S.selected === e.event_id ? ' sel' : ''}${flash}" data-id="${e.event_id}">
+        <div class="cb"></div>
+        <div class="l1"><span class="id">${e.label}</span>${pill}<span class="ty">${ty}</span></div>
+        <div class="tm">${istHMS(e.ts_ms)}</div>
+        <div class="l2">${fmtLat(e.lat)}, ${fmtLon(e.lon)} · ±${e.error_m.toFixed(1)} m · conf ${e.confidence.toFixed(2)}</div>
+        <div class="l3" style="padding-right:${e.acked ? 92 : 52}px">${esc(l3)}</div>
+        ${e.acked ? `<span class="acked">ACK ${istHMS(e.ack_ms)}</span>` : `<button class="ack" data-id="${e.event_id}">ACK</button>`}
+      </div>`;
+    }).join('');
+    const un = ev.filter((e) => !e.acked), red = un.filter((e) => e.triage === 'RED').length;
+    $('alSum').innerHTML = (red ? `<span class="stat r">${red} RED</span>` : '') + `<span class="stat n">${un.length} UNACK</span>`;
+    S.dirty.events = false; MAP.renderPins();
+  },
+  renderLog() {
+    const box = $('logBox'), n = Math.floor((box.clientHeight - 8) / 15.5), L = S.log.slice(-n);
+    box.innerHTML = L.map((l) => `<div class="lg ${l.level === 'warn' ? 'w' : l.level === 'error' ? 'e' : l.level === 'ok' ? 'ok' : ''}"><span class="ts">${istHMS(l.ts_ms)}</span> <span class="tg">[${esc(l.src)}]</span> <span class="m">${esc(l.msg)}</span></div>`).join('');
+    $('logSub').textContent = 'mission.db · ' + S.log.length + ' entries';
+  },
+  renderRover() {
+    const r = S.rover, u = (s) => `<span class="u">${s}</span>`;
+    const order = ['DOCKED', 'LOWERING', 'ON GROUND', 'SCANNING', 'RETRIEVING'], cur = order.indexOf(r.state);
+    const cycled = S.radar.total > 0 || r.radar.detected;
+    document.querySelectorAll('#rvSteps div').forEach((el, i) => { el.className = i === cur ? 'on' : (cur > 0 && i < cur) ? 'done' : ''; });
+    $('rvTe').innerHTML = r.tether_m.toFixed(1) + u('m'); $('rvWs').innerHTML = (r.winch_mps < 0 ? '−' : '') + Math.abs(r.winch_mps).toFixed(2) + u('m/s');
+    $('rvTn').innerHTML = r.tension_n.toFixed(1) + u('N'); $('rvBv').innerHTML = r.batt_v.toFixed(2) + u('V');
+    $('rvBin').textContent = r.radar.bin_m ? r.radar.bin_m.toFixed(1) + ' m' : '—';
+    const res = $('rvRes');
+    let txt, hit = false;
+    const scanS = S.radar.buf.length / S.radar.fs;
+    if (r.radar.detected) { txt = `Breathing detected · <span class="mono">${r.radar.bpm} bpm</span> · confidence <span class="mono">${r.radar.conf.toFixed(2)}</span>` + (r.state === 'SCANNING' ? '' : ' · S-02'); hit = true; }
+    else if (r.state === 'SCANNING') txt = `Static scan · <span class="mono">${Math.max(0, r.radar.elapsed_s != null ? r.radar.elapsed_s : scanS - 2).toFixed(0)} s / ${r.radar.scan_s || 18} s</span> · analysing 0.1–0.5 Hz band`;
+    else if (r.state === 'ON GROUND') txt = 'Rover driving into gap · radar settling';
+    else if (r.state === 'LOWERING') txt = 'Lowering on tether · radar standby';
+    else txt = cycled ? 'Rover docked · last scan stored' : 'Radar idle · rover docked';
+    const h = (hit ? '<svg width="12" height="12" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.5" fill="#C62828"/></svg>' : '') + txt;
+    if (res._v !== h) { res._v = h; res.innerHTML = h; res.className = 'rv-res' + (hit ? ' hit' : ''); }
+    this.drawWave(); this.drawSpec();
+  },
+  sizeCanvas(cv) { const p = cv.parentElement, w = p.clientWidth * 2, h = p.clientHeight * 2; if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } return [w, h]; },
+  drawWave() {
+    const cv = $('cvWave'), [W, H] = this.sizeCanvas(cv), g = cv.getContext('2d'), buf = S.radar.buf, fs = S.radar.fs;
+    g.clearRect(0, 0, W, H);
+    const top = 34, bot = H - 26, mid = (top + bot) / 2, amp = (bot - top) / 2 / 3.2;
+    g.strokeStyle = '#EEF0F2'; g.lineWidth = 1; for (let s = 0; s <= 20; s += 5) { const x = 16 + (W - 32) * s / 20; g.beginPath(); g.moveTo(x, top); g.lineTo(x, bot); g.stroke(); }
+    g.strokeStyle = '#D9DCE1'; g.beginPath(); g.moveTo(16, mid); g.lineTo(W - 16, mid); g.stroke();
+    g.fillStyle = '#A3AAB3'; g.font = '400 19px IBM Plex Mono, monospace'; g.fillText('−20 s', 16, H - 6); g.textAlign = 'right'; g.fillText('now', W - 16, H - 6); g.textAlign = 'left';
+    if (!buf.length) { g.fillStyle = '#A3AAB3'; g.fillText('no radar data', 26, mid - 10); return; }
+    const n = Math.min(buf.length, fs * 20);
+    g.strokeStyle = S.rover.radar.detected ? '#C62828' : '#1B1F24'; g.lineWidth = 2.4; g.lineJoin = 'round'; g.beginPath();
+    for (let i = 0; i < n; i++) { const v = buf[buf.length - n + i], x = W - 16 - (W - 32) * (n - 1 - i) / (fs * 20), y = mid - clamp(v, -3.2, 3.2) * amp; i ? g.lineTo(x, y) : g.moveTo(x, y); }
+    g.stroke();
+  },
+  drawSpec() {
+    const cv = $('cvSpec'), [W, H] = this.sizeCanvas(cv), g = cv.getContext('2d'), buf = S.radar.buf, fs = S.radar.fs;
+    g.clearRect(0, 0, W, H);
+    const top = 34, bot = H - 26, l = 16, r = W - 16, f0 = 0.05, f1 = 1.0, nb = 39;
+    const fx = (f) => l + (r - l) * (f - f0) / (f1 - f0);
+    g.fillStyle = 'rgba(21,101,192,0.07)'; g.fillRect(fx(0.1), top, fx(0.5) - fx(0.1), bot - top);
+    g.fillStyle = '#A3AAB3'; g.font = '400 19px IBM Plex Mono, monospace'; g.fillText('0.1', fx(0.1) - 14, H - 6); g.fillText('0.5', fx(0.5) - 14, H - 6); g.textAlign = 'right'; g.fillText('1.0 Hz', r, H - 6); g.textAlign = 'left';
+    g.strokeStyle = '#D9DCE1'; g.beginPath(); g.moveTo(l, bot); g.lineTo(r, bot); g.stroke();
+    const scanStart = S.rover.state === 'SCANNING' || S.rover.radar.detected || S.rover.state === 'RETRIEVING' || S.rover.state === 'DOCKED';
+    const n = Math.min(buf.length, fs * 18);
+    if (n < fs * 4 || !scanStart) return;
+    const x = buf.slice(buf.length - n); let mean = 0; x.forEach((v) => (mean += v)); mean /= n;
+    const mags = []; let mx = 1e-6, pk = 0;
+    for (let b = 0; b < nb; b++) {
+      const f = f0 + (f1 - f0) * b / (nb - 1); let re = 0, im = 0;
+      for (let i = 0; i < n; i++) { const w = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (n - 1)), v = (x[i] - mean) * w, a = 2 * Math.PI * f * i / fs; re += v * Math.cos(a); im -= v * Math.sin(a); }
+      const m = Math.hypot(re, im); mags.push(m); if (m > mx) { mx = m; pk = b; }
+    }
+    const bw = (r - l) / nb * 0.7, det = S.rover.radar.detected;
+    mags.forEach((m, b) => { const f = f0 + (f1 - f0) * b / (nb - 1), h = (bot - top - 26) * m / mx; g.fillStyle = det && b === pk ? '#C62828' : '#8A929C'; g.fillRect(fx(f) - bw / 2, bot - h, bw, h); });
+    const pf = f0 + (f1 - f0) * pk / (nb - 1);
+    if (mx > 0 && det) { g.fillStyle = '#C62828'; g.font = '600 19px IBM Plex Mono, monospace'; g.fillText(pf.toFixed(2) + ' Hz · ' + Math.round(pf * 60) + ' bpm', fx(pf) + bw, top + 18); }
+  },
+  renderTimeline() {
+    const svg = $('tl'), W = svg.clientWidth, H = svg.clientHeight; if (!W) return;
+    const t = SRC.missionTime(), T1 = Math.max(200, Math.ceil((t + 40) / 60) * 60), l = 54, r = W - 14, X = (s) => l + (r - l) * clamp(s, 0, T1) / T1;
+    const o = [];
+    const yM = 10, yL = 34, yE = 52, yA = H - 22;
+    o.push(`<g font-size="9.5" fill="#7A828D" font-family="IBM Plex Sans,sans-serif" font-weight="500" letter-spacing="0.6"><text x="8" y="${yM + 10}">MODE</text><text x="8" y="${yL + 8}">LINK</text><text x="8" y="${yE + 12}">EVENTS</text></g>`);
+    const tick = T1 > 400 ? 60 : T1 > 200 ? 30 : 15;
+    for (let s = 0; s <= T1; s += tick) { const x = X(s); o.push(`<line x1="${x}" x2="${x}" y1="${yM}" y2="${yA}" stroke="${s % 60 === 0 ? '#E1E4E8' : '#F0F1F3'}"/>`); if (s % (tick * 2) === 0) o.push(`<text x="${x}" y="${yA + 14}" font-size="10" text-anchor="middle" fill="#7A828D">${fmtT(s)}</text>`); }
+    o.push(`<line x1="${l}" x2="${r}" y1="${yA}" y2="${yA}" stroke="#B5BBC3"/>`);
+    const mcol = { TAKEOFF: '#E3E7EC', MISSION: '#D3E2F4', INVESTIGATE: '#A9C6EA', 'ROVER DEPLOY': '#7EA8DC', RTL: '#F2D2D2', LAND: '#F2D2D2', LANDED: '#EEF0F2' };
+    const mtx = { TAKEOFF: 'T/O', MISSION: 'MISSION', INVESTIGATE: 'INV', 'ROVER DEPLOY': 'ROVER', RTL: 'RTL', LAND: 'LAND', LANDED: '' };
+    for (const sgm of S.modeSegs) {
+      if (sgm.mode === 'STANDBY') continue;
+      const x0 = X(sgm.t0), x1 = X(sgm.t1); if (x1 - x0 < 0.5) continue;
+      o.push(`<rect x="${x0}" y="${yM}" width="${x1 - x0}" height="16" fill="${mcol[sgm.mode] || '#E3E7EC'}"/>`);
+      if (x1 - x0 > 26) o.push(`<text x="${x0 + 4}" y="${yM + 11.5}" font-size="9.5" fill="${sgm.mode === 'RTL' ? '#C62828' : '#1B3A63'}" font-weight="600">${mtx[sgm.mode]}</text>`);
+    }
+    for (const sgm of S.linkSegs) { const x0 = X(sgm.t0), x1 = X(sgm.t1); o.push(`<rect x="${x0}" y="${sgm.off ? yL - 1 : yL + 2}" width="${Math.max(0, x1 - x0)}" height="${sgm.off ? 10 : 4}" fill="${sgm.off ? '#C62828' : '#9CC79E'}"/>`); if (sgm.off && x1 - x0 > 60) o.push(`<text x="${x0 + 4}" y="${yL + 7}" font-size="9" fill="#fff" font-weight="600">Wi-Fi/5G OFFLINE</text>`); }
+    const sc = { R: '#C62828', Y: '#E08A00', G: '#2E7D32', H: '#5B636E', B: '#1565C0', N: '#7A828D' };
+    const rows = [0, 0, 0], rowY = [yE + 8, yE + 26, yE + 44];
+    S.marks.forEach((m) => {
+      const x = X(m.t), c = sc[m.sev] || '#555';
+      let k = 0; while (k < 2 && rows[k] > x - 4) k++;
+      const y = rowY[k], label = m.label, tw = label.length * 6.1 + 4; rows[k] = x + tw;
+      o.push(`<line x1="${x}" x2="${x}" y1="${y + 3}" y2="${yA}" stroke="${c}" stroke-opacity="0.45"/>`);
+      o.push(`<path d="M${x} ${yA - 5}l4 5-4 5-4-5z" fill="${c}" transform="translate(0,-5)"/>`);
+      o.push(`<text x="${x + 3}" y="${y}" font-size="10" fill="${c}" font-weight="500">${esc(label)}</text>`);
+    });
+    if (SRC instanceof SimSource && SRC.started && t < PLAN_T.gridEnd && !SRC.override) { const x = X(PLAN_T.gridEnd); o.push(`<line x1="${x}" x2="${x}" y1="${yM}" y2="${yA}" stroke="#1565C0" stroke-dasharray="3 3" stroke-opacity="0.5"/><text x="${x - 3}" y="${yA - 4}" font-size="9.5" fill="#1565C0" text-anchor="end" fill-opacity="0.8">grid ETA</text>`); }
+    if (t > 0) { const x = X(t); o.push(`<line x1="${x}" x2="${x}" y1="${yM - 4}" y2="${yA + 3}" stroke="#1565C0" stroke-width="1.5"/><rect x="${x - 22}" y="${yA + 3}" width="44" height="15" fill="#1565C0"/><text x="${x}" y="${yA + 14}" font-size="10" text-anchor="middle" fill="#fff" font-weight="600">${fmtT(t)}</text>`); }
+    svg.innerHTML = o.join('');
+    $('tlSub').textContent = 'T+' + fmtT(t) + ' · ' + S.marks.length + ' markers';
+  },
+  report() {
+    const m = S.mission, ev = S.events, persons = ev.filter((e) => e.type === 'person'), hz = S.hazards;
+    const start = m.start_ms, t = SRC.missionTime(), dur = S.mission.end_t != null ? S.mission.end_t : t;
+    const dateStr = '05 Oct 2026';
+    const triCol = { RED: '#C62828', YELLOW: '#E08A00', GREEN: '#2E7D32' };
+    const off = S.linkSegs.filter((s) => s.off).reduce((a, s) => a + (s.t1 - s.t0), 0);
+    const loraN = S.log.filter((l) => l.src === 'LoRa' && /^TX/.test(l.msg)).length;
+    const pr = S.progress, dist = S.track.reduce((a, p, i, arr) => a + (i ? Math.hypot(p.x - arr[i - 1].x, p.y - arr[i - 1].y) : 0), 0);
+    const maxAlt = S.track.length ? 20 : 0;
+    const order = { RED: 0, YELLOW: 1, GREEN: 2 };
+    const sp = persons.slice().sort((a, b) => order[a.triage] - order[b.triage] || a.ts_ms - b.ts_ms);
+    $('repBody').innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:flex-start">
+        <div><h1>GARUDA · Mission Report</h1><div style="color:var(--tx2);font-size:12.5px">${m.id} · ${esc(m.name)}</div></div>
+        <div style="text-align:right;font-size:11px;color:var(--tx3);font-family:var(--mono)">Generated ${dateStr} ${istHMS(SRC.nowMs())} IST<br>GRD-01 · SR-1 · Op: ${OPERATOR}</div>
+      </div>
+      <div class="meta">
+        <div><div class="lbl">Date</div><div class="val">${dateStr}</div></div>
+        <div><div class="lbl">Start (IST)</div><div class="val">${start ? istHMS(start) : '—'}</div></div>
+        <div><div class="lbl">Duration</div><div class="val">${fmtT(dur, true)}</div></div>
+        <div><div class="lbl">Status</div><div class="val">${S.ended ? 'COMPLETE' : (start ? 'IN PROGRESS' : 'NOT STARTED')}</div></div>
+        <div><div class="lbl">Search area</div><div class="val">${(m.area_ha || 0).toFixed(2)} ha</div></div>
+        <div><div class="lbl">Coverage</div><div class="val">${pr.coverage.toFixed(1)} %</div></div>
+        <div><div class="lbl">Distance flown</div><div class="val">${Math.round(dist)} m</div></div>
+        <div><div class="lbl">Battery used</div><div class="val">${Math.round(S.battery.used_mah)} mAh · ${Math.round(100 - S.battery.pct)} %</div></div>
+        <div><div class="lbl">Altitude (search)</div><div class="val">${m.alt_m.toFixed(1)} m AGL</div></div>
+        <div><div class="lbl">Line spacing</div><div class="val">${m.spacing_m.toFixed(1)} m</div></div>
+        <div><div class="lbl">Survivors</div><div class="val">${persons.length} (${persons.filter((e) => e.triage === 'RED').length} RED)</div></div>
+        <div><div class="lbl">Hazards</div><div class="val">${hz.length}</div></div>
+      </div>
+      <h2>Survivors · priority order</h2>
+      <table><thead><tr><th>ID</th><th>Event</th><th>Triage</th><th>Time IST</th><th>Latitude</th><th>Longitude</th><th>Error</th><th>Conf.</th><th>Sources</th><th>Nearest hazard</th><th>Ack</th></tr></thead><tbody>
+      ${sp.map((e) => `<tr><td class="mono"><b>${e.label}</b></td><td class="mono">${e.event_id}</td><td><span class="tri" style="background:${triCol[e.triage]}"></span>${e.triage}</td><td class="mono">${istHMS(e.ts_ms)}</td><td class="mono">${e.lat.toFixed(6)}</td><td class="mono">${e.lon.toFixed(6)}</td><td class="mono">±${e.error_m.toFixed(1)} m</td><td class="mono">${e.confidence.toFixed(2)}</td><td class="mono">${e.sources.join('+')}</td><td class="mono">${(e.nearby_hazards || [])[0] ? e.nearby_hazards[0].type + ' ' + e.nearby_hazards[0].dist_m + ' m' : '—'}</td><td class="mono">${e.acked ? istHMS(e.ack_ms) : 'pending'}</td></tr>`).join('') || '<tr><td colspan="11" style="color:var(--tx3)">No survivors recorded.</td></tr>'}
+      </tbody></table>
+      <div class="note">${sp.map((e) => `<b>${e.label}</b> – ${esc(e.note || '')}`).join(' &nbsp;·&nbsp; ')}</div>
+      <h2>Hazards</h2>
+      <table><thead><tr><th>ID</th><th>Type</th><th>Geometry</th><th>Source</th><th>Event</th><th>Effect on access</th></tr></thead><tbody>
+      ${hz.map((h) => `<tr><td class="mono"><b>${h.hazard_id}</b></td><td>${h.type === 'powerline' ? 'Power line ' + (h.note || '') : h.type[0].toUpperCase() + h.type.slice(1)}</td><td class="mono">${h.shape === 'circle' ? 'circle r ' + h.radius_m + ' m' : h.shape === 'line' ? 'line ' + Math.round(h.pts.reduce((a, p, i, ar) => a + (i ? Math.hypot(p[0] - ar[i - 1][0], p[1] - ar[i - 1][1]) : 0), 0)) + ' m' : 'polygon ' + (polyArea(h.pts) / 10000).toFixed(2) + ' ha'}</td><td>${h.source === 'offline_map' ? 'Offline map layer' : 'Detected in flight'}</td><td class="mono">${h.event_id || '—'}</td><td>${h.type === 'fire' ? 'No entry within r + 4 m' : h.type === 'debris' ? 'Road closed' : h.type === 'flood' ? 'Wading / boat only' : 'Keep clear during descent'}</td></tr>`).join('')}
+      </tbody></table>
+      <h2>Communications</h2>
+      <table><thead><tr><th>Link</th><th>Role</th><th>Result</th></tr></thead><tbody>
+        <tr><td>LoRa 433 MHz</td><td>Compact alerts (24 B) + heartbeat</td><td class="mono">${loraN} alerts sent · ${loraN} acknowledged</td></tr>
+        <tr><td>SiK telemetry 433 MHz</td><td>MAVLink status, position</td><td class="mono">continuous · no loss</td></tr>
+        <tr><td>Wi-Fi / 5G</td><td>Snapshots, full DB sync</td><td class="mono">offline ${fmtT(off)} · store-and-forward synced · queue ${S.links.queue}</td></tr>
+      </tbody></table>
+      <h2>Scout Rover</h2>
+      <table><thead><tr><th>Deployment</th><th>Altitude</th><th>Tether</th><th>Scan</th><th>Result</th></tr></thead><tbody>
+      ${S.radar.total ? `<tr><td class="mono">SR-1 #1 · ${persons.find((e) => e.label === 'S-02') ? istHMS(persons.find((e) => e.label === 'S-02').ts_ms) : '—'}</td><td class="mono">8.0 m AGL</td><td class="mono">6.5 m</td><td class="mono">UWB X4M200 · 18 s static</td><td>${S.rover.radar.detected ? 'Breathing detected · 16 bpm · conf 0.78 → S-02 RED' : 'Not confirmed'}</td></tr>` : '<tr><td colspan="5" style="color:var(--tx3)">No rover deployment.</td></tr>'}
+      </tbody></table>
+      <div class="note">Triage is a recommendation inspired by START to help prioritise; the final medical decision rests with trained responders. "No detection" from the rover means "not confirmed", never "no survivor". Safe access routes are advisory (A* over hazard-weighted grid). Positions WGS84; error estimate = GPS + height + attitude.</div>
+      <div class="sig"><div>Pilot / operator</div><div>Incident commander</div><div>Date / time</div></div>`;
+    $('report').classList.add('show');
+  }
+};
+
+/* =====================================================================================
+   BOOT
+   ===================================================================================== */
+function fitStage() {
+  const s = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+  const ox = (window.innerWidth - 1920 * s) / 2, oy = (window.innerHeight - 1080 * s) / 2;
+  $('stage').style.transform = `translate(${ox}px,${oy}px) scale(${s})`;
+}
+let SRC;
+(function boot() {
+  fitStage(); window.addEventListener('resize', fitStage);
+  let live = Q.get('live');
+  if (live === 'auto') live = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/live';
+  MAP.init(); CAM.init();
+  SRC = live ? new LiveSource(live) : new SimSource();
+  CAM.live = !!live;
+  if (!live) WORLD = SRC.plan;
+  UI.init();
+  FEED.init();
+  MAP.applyLayers();
+  if (Q.get('seek')) SRC.seek(+Q.get('seek'));
+  window.addEventListener('keyup', (e) => { if (e.code === 'Space') e.preventDefault(); });
+  window.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    if (e.code === 'Space') { e.preventDefault(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); SRC.start(); }
+    else if (e.code === 'KeyR') { SRC.reset(); }
+    else if (e.code === 'KeyP') { SRC.togglePause(); }
+    else if (e.code === 'Escape') { $('report').classList.remove('show'); $('confirmDlg').classList.remove('show'); $('srcPop').classList.remove('show'); }
+  });
+  let last = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    SRC.update(dt);
+    UI.frame(now);
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
