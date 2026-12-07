@@ -121,7 +121,7 @@ for b in buildings:
     burning = b.get('burning', False)
     body = 'charred' if burning else PLASTER[(b.get('tone', 0) * 3 + int(cx * 7 + cy * 13)) % len(PLASTER)]
     gable = not burning and h < 6.8 and rnd.random() < 0.35
-    mb.box(body, (cx, cy, h / 2), (w, d, h), yaw=yaw, top_mat='roof_concrete')
+    mb.box(body, (cx, cy, h / 2), (w, d, h), yaw=yaw, top_mat='charred' if burning else 'roof_concrete')
     COL.append(f'<collision name="c{len(COL)}"><pose>{cx:.2f} {cy:.2f} {h / 2:.2f} 0 0 {yaw:.3f}</pose><geometry><box><size>{w:.2f} {d:.2f} {h:.2f}</size></box></geometry></collision>')
     floors = max(1, round(h / 3.0))
     fh = h / floors
@@ -521,18 +521,28 @@ w('<include><uri>model://disaster_site</uri><name>site</name><pose>0 0 0 0 0 0</
 
 # fire: flames, glowing core and a drifting smoke column (600 K for the thermal camera)
 fx, fy = sc['fire']['pos']
+burn = next((b for b in buildings if b.get('burning')), None)
+roof_z = float(burn['h_m']) if burn else 0.0
 flames = ''
-for k in range(9):
+fr = random.Random(7)
+for k in range(14):                     # tall flame tongues through the broken roof (ellipsoids, glowing)
     a = k * 2.4
-    rr = 0.4 + (k % 4) * 0.7
-    col = (1.0, 0.55 + 0.1 * (k % 3), 0.08)
-    flames += (f'<visual name="flame{k}"><pose>{math.cos(a) * rr:.2f} {math.sin(a) * rr:.2f} {1.2 + (k % 3) * 0.5:.2f} 0 0 0</pose>'
-               f'<geometry><cylinder><radius>{0.5 + (k % 3) * 0.2:.2f}</radius><length>{2.0 + (k % 4) * 0.8:.2f}</length></cylinder></geometry>{material(col, emissive=0.9)}</visual>')
+    rr = 0.3 + (k % 5) * 0.9
+    hgt = 1.6 + fr.random() * 2.6
+    col = (1.0, 0.42 + 0.25 * fr.random(), 0.05)
+    flames += (f'<visual name="flame{k}"><pose>{math.cos(a) * rr:.2f} {math.sin(a) * rr:.2f} {roof_z + hgt * 0.45:.2f} 0 0 0</pose>'
+               f'<geometry><ellipsoid><radii>{0.45 + fr.random() * 0.35:.2f} {0.45 + fr.random() * 0.35:.2f} {hgt / 2:.2f}</radii></ellipsoid></geometry>{material(col, emissive=1.0)}'
+               f'<cast_shadows>false</cast_shadows></visual>')
+for k in range(4):                      # flames licking out of the ground-floor openings
+    a = k * 1.57 + 0.4
+    flames += (f'<visual name="wflame{k}"><pose>{math.cos(a) * 4.6:.2f} {math.sin(a) * 3.8:.2f} 1.6 0 0 0</pose>'
+               f'<geometry><ellipsoid><radii>0.5 0.5 1.3</radii></ellipsoid></geometry>{material((1.0, 0.5, 0.06), emissive=1.0)}<cast_shadows>false</cast_shadows></visual>')
 smoke = ''
-for k in range(8):
-    smoke += (f'<visual name="smoke{k}"><pose>{1.0 + k * 1.6:.2f} {0.8 + k * 1.2:.2f} {6 + k * 2.4:.2f} 0 0 0</pose>'
-              f'<geometry><sphere><radius>{2.2 + k * 0.6:.2f}</radius></sphere></geometry>{material((0.28, 0.27, 0.26), a=0.5)}'
-              f'<transparency>{0.35 + k * 0.07:.2f}</transparency><cast_shadows>false</cast_shadows></visual>')
+for k in range(10):                     # smoke column drifting north-east, thinning with height
+    r = 1.8 + k * 0.7
+    smoke += (f'<visual name="smoke{k}"><pose>{0.5 + k * 1.5:.2f} {0.4 + k * 1.1:.2f} {roof_z + 3.5 + k * 2.6:.2f} 0 0 0</pose>'
+              f'<geometry><ellipsoid><radii>{r:.2f} {r:.2f} {r * 0.8:.2f}</radii></ellipsoid></geometry>{material((0.22, 0.21, 0.20), a=0.7)}'
+              f'<transparency>{0.12 + k * 0.06:.2f}</transparency><cast_shadows>false</cast_shadows></visual>')
 w(f'<model name="fire"><static>true</static><pose>{fx} {fy} 0 0 0 0</pose><link name="fire">{flames}{smoke}</link>'
   f'<plugin filename="gz-sim-thermal-system" name="gz::sim::systems::Thermal"><temperature>{sc["fire"]["temp_k"]}</temperature></plugin></model>')
 
