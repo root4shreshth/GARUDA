@@ -150,7 +150,8 @@ def build_app(args):
 
     @app.get('/garuda.html')
     async def page():
-        return FileResponse(WEB, media_type='text/html')
+        # never let the browser keep an old copy: the page changes with the code
+        return FileResponse(WEB, media_type='text/html', headers={'Cache-Control': 'no-store'})
 
     @app.get('/drone/status')
     async def drone_status():
