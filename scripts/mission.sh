@@ -30,7 +30,7 @@ done
 # refuse to start a second session: it would stop the first one's PX4 and Gazebo
 if curl -s -m 2 "http://localhost:$PORT/missions" > /dev/null 2>&1 || pgrep -f garuda_dashboard > /dev/null; then
   echo "A GARUDA session is already running (back end on port $PORT)."
-  echo "Stop it first with Ctrl+C in its terminal, or use another port: PORT=8001 bash $0"
+  echo "Stop it first with Ctrl+C in its terminal (only one simulator can run at a time)."
   exit 1
 fi
 
