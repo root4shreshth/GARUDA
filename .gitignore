@@ -13,6 +13,9 @@ __pycache__/
 .venv/
 *.egg-info/
 
+# Generated scenery meshes (rebuilt by src/garuda_worlds/tools/make_world.py, ~8 MB)
+src/garuda_worlds/models/*/meshes/
+
 # Large generated data: datasets, training runs, recordings, logs
 datasets/
 runs/
