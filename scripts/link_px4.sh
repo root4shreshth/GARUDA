@@ -25,6 +25,14 @@ for a in "$DESC"/px4/airframes/*; do
   echo "airframe $name -> $AF_DIR/$name"
 done
 
+WORLDS_DST=$PX4_DIR/Tools/simulation/gz/worlds
+for wf in "$WS"/src/garuda_worlds/worlds/*.sdf; do
+  [ -e "$wf" ] || continue
+  name=$(basename "$wf")
+  ln -sfn "$wf" "$WORLDS_DST/$name"
+  echo "world    $name -> $WORLDS_DST/$name"
+done
+
 cd "$PX4_DIR"
 make px4_sitl
 echo "Done. Start GARUDA with:  cd $PX4_DIR && make px4_sitl gz_garuda"
