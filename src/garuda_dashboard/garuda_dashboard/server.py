@@ -20,8 +20,9 @@ sys.path.insert(0, os.path.join(WS_ROOT, 'src', 'garuda_mission'))
 
 import uvicorn  # noqa: E402
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect  # noqa: E402
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse  # noqa: E402
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse  # noqa: E402
 
+from garuda_dashboard.video import STREAMS, GzVideo  # noqa: E402
 from garuda_mission.brain import MissionBrain  # noqa: E402
 from garuda_mission.scenario import Scenario  # noqa: E402
 from garuda_mission.vehicle import Vehicle  # noqa: E402
@@ -104,10 +105,44 @@ def build_app(args):
     sc = Scenario.load(os.path.join(SCEN, 'scenario.json'), os.path.join(SCEN, 'site.json'))
     vehicle = Vehicle(args.mavlink)
     brain = MissionBrain(sc, vehicle, hub.publish, os.path.join(WS_ROOT, 'runs'), rover_speed=args.rover_speed)
+    loop_ref = {}
+    streams = {}
+    last_stats = {'t': 0.0}
+
+    def first_frame(name):                     # gz-transport thread -> event loop
+        streams[name] = f'/video/{name}.mjpg'
+        if 'loop' in loop_ref:
+            loop_ref['loop'].call_soon_threadsafe(hub.publish, {'type': 'video', 'data': {'streams': dict(streams)}})
+
+    def thermal_stats(st):
+        now = time.monotonic()
+        if now - last_stats['t'] >= 0.5 and 'loop' in loop_ref:
+            last_stats['t'] = now
+            loop_ref['loop'].call_soon_threadsafe(hub.publish, {'type': 'thermal', 'data': st})
+
+    video = GzVideo(on_first_frame=first_frame, on_thermal_stats=thermal_stats) if not args.no_video else None
 
     @app.on_event('startup')
     async def _start():
+        loop_ref['loop'] = asyncio.get_running_loop()
         asyncio.ensure_future(brain.run())
+        if video is not None and not video.available:
+            brain.log('VIDEO', f'Drone cameras unavailable: {video.error}', 'warn')
+
+    @app.get('/video/{name}.mjpg')
+    async def mjpeg(name: str):
+        if video is None or name not in STREAMS:
+            return JSONResponse({'error': 'no such stream'}, status_code=404)
+
+        async def gen():
+            seq = -1
+            while True:
+                s, jpg = video.latest(name)
+                if jpg is not None and s != seq:
+                    seq = s
+                    yield b'--frame\r\nContent-Type: image/jpeg\r\nContent-Length: ' + str(len(jpg)).encode() + b'\r\n\r\n' + jpg + b'\r\n'
+                await asyncio.sleep(0.03)
+        return StreamingResponse(gen(), media_type='multipart/x-mixed-replace; boundary=frame', headers={'Cache-Control': 'no-store'})
 
     @app.get('/')
     async def root():
@@ -174,6 +209,7 @@ def main():
     ap.add_argument('--host', default='0.0.0.0')
     ap.add_argument('--port', type=int, default=8000)
     ap.add_argument('--rover-speed', type=float, default=1.0, help='>1 shortens the rover sequence for demos (1 = guide timings)')
+    ap.add_argument('--no-video', action='store_true', help='do not subscribe to the Gazebo drone cameras')
     args = ap.parse_args()
     uvicorn.run(build_app(args), host=args.host, port=args.port, log_level='warning')
 
