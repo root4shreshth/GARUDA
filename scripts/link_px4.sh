@@ -25,6 +25,13 @@ for a in "$DESC"/px4/airframes/*; do
   echo "airframe $name -> $AF_DIR/$name"
 done
 
+for m in "$WS"/src/garuda_worlds/models/*/; do
+  [ -d "$m" ] || continue
+  name=$(basename "$m")
+  ln -sfn "$WS/src/garuda_worlds/models/$name" "$MODELS_DST/$name"
+  echo "model    $name -> $MODELS_DST/$name"
+done
+
 WORLDS_DST=$PX4_DIR/Tools/simulation/gz/worlds
 for wf in "$WS"/src/garuda_worlds/worlds/*.sdf; do
   [ -e "$wf" ] || continue
