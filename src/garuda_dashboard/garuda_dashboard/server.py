@@ -39,10 +39,11 @@ class Hub:
         self.clear()
 
     def clear(self):
+        keep = {k: v for k, v in getattr(self, 'latest', {}).items() if k == 'video'}   # camera streams outlive a mission reset
         self.mission, self.site, self.world = {}, None, None
         self.hazards, self.events = {}, collections.OrderedDict()
         self.logs, self.marks, self.acks = collections.deque(maxlen=400), [], []
-        self.latest, self.history = {}, []
+        self.latest, self.history = keep, []
         self._hist_t = collections.defaultdict(float)
         self.ended = None
 
