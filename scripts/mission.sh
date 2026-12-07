@@ -35,9 +35,15 @@ cleanup() {
 pkill -x px4; pkill -f "gz sim"; sleep 1
 trap cleanup EXIT INT TERM
 
-# world and launch pose come from the scenario file
-WORLD_SRC=$WS/src/garuda_worlds/worlds/disaster.sdf
+# world and launch pose come from the scenario file; scenery meshes are generated, not committed
+GW=$WS/src/garuda_worlds
+if [ ! -f "$GW/models/disaster_site/meshes/buildings.obj" ] || [ "$GW/tools/make_world.py" -nt "$GW/models/disaster_site/meshes/buildings.obj" ]; then
+  echo "Generating disaster world scenery ..."
+  python3 "$GW/tools/make_world.py" "$GW/scenario/scenario.json" "$GW/scenario/site.json" "$GW/worlds/disaster.sdf" || exit 1
+fi
+WORLD_SRC=$GW/worlds/disaster.sdf
 ln -sfn "$WORLD_SRC" "$PX4_DIR/Tools/simulation/gz/worlds/disaster.sdf"
+ln -sfn "$GW/models/disaster_site" "$PX4_DIR/Tools/simulation/gz/models/disaster_site"
 POSE=$(python3 -c "import json;s=json.load(open('$WS/src/garuda_worlds/scenario/scenario.json'));x,y=s['launch'];print(f'{x},{y},0,0,0,0')")
 
 echo "Starting PX4 SITL + Gazebo (world: disaster, model: garuda at $POSE) ... log: /tmp/px4.log"
