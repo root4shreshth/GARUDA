@@ -108,7 +108,8 @@
     <joint name="rgb_camera_joint" type="fixed"><parent>base_link</parent><child>rgb_camera_link</child></joint>
 
     <!-- Thermal camera (FLIR Lepton 3.5: 160x120, 57 deg, 8.7 Hz) next to the survey camera.
-         L16 pixels = temperature / 0.01 K; objects carry temperatures through gz-sim-thermal-system. -->
+         L16 pixels = temperature / 0.01 K. Range 10-100 C: Gazebo quantises object temperatures over the
+         min..max range, so a narrow range keeps a person (306 K) distinct from the ground (302 K). -->
     <link name="thermal_camera_link">
       <pose relative_to="base_link">0.06 0.04 -0.06 0 1.5708 0</pose>
       <inertial><mass>0.01</mass><inertia><ixx>1e-6</ixx><iyy>1e-6</iyy><izz>1e-6</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
@@ -124,8 +125,8 @@
           <clip><near>0.1</near><far>500</far></clip>
         </camera>
         <plugin filename="gz-sim-thermal-sensor-system" name="gz::sim::systems::ThermalSensor">
-          <min_temp>253.15</min_temp>
-          <max_temp>673.15</max_temp>
+          <min_temp>283.15</min_temp>
+          <max_temp>373.15</max_temp>
           <resolution>0.01</resolution>
         </plugin>
       </sensor>
